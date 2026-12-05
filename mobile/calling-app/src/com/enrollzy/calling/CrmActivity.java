@@ -342,6 +342,24 @@ public class CrmActivity extends Activity {
             ui.post(() -> startActivity(new Intent(CrmActivity.this, MainActivity.class).putExtra("settings", true)));
         }
 
+        /** 1.7 (5 Dec 2026): bottom menu "Dialer" - back to the call screen during a call, else the keypad */
+        @JavascriptInterface
+        public void openDialer() {
+            if (!trusted()) return;
+            ui.post(() -> {
+                boolean onCall = EzInCallService.current() != null;
+                Intent i = new Intent(CrmActivity.this, onCall ? InCallActivity.class : DialerActivity.class);
+                if (onCall) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                startActivity(i);
+            });
+        }
+
+        /** 1.7: a call is ringing, being dialled, on or on hold (the menu then shows "Back to call") */
+        @JavascriptInterface
+        public boolean inCall() {
+            return trusted() && EzInCallService.current() != null;
+        }
+
         @JavascriptInterface
         public String version() {
             return BuildInfo.VERSION;
