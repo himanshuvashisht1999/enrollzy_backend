@@ -3,12 +3,12 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
-/** 5 Dec 2026: listing emails (invite to check + claim), their templates and opt-outs, chatbot log. Live: database/db_changes_2026_12_05_listing_invites.sql */
+/** 5 Dec 2026: listing emails (invite to check + claim), their templates and opt-outs, chatbot log. Live: database/db_changes_2026_12_05_listing_invites_v2.sql */
 return new class extends Migration
 {
     public function up(): void
     {
-        $sql = file_get_contents(database_path('db_changes_2026_12_05_listing_invites.sql'));
+        $sql = file_get_contents(database_path('db_changes_2026_12_05_listing_invites_v2.sql'));
         // the same statements as the live file, without its migrations row and check
         foreach (array_filter(array_map('trim', explode(";\n", str_replace("\r\n", "\n", $sql)))) as $statement) {
             $body = trim(preg_replace('/^--.*$/m', '', $statement));

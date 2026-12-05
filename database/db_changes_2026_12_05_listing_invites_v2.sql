@@ -6,7 +6,8 @@
 --   listing_invite_templates   the email text per organisation type (University / College / Institute / School) and level
 --                              (organisation / campus) when staff changed it; without a row the built-in text is used
 --   chatbot_logs               questions asked to the website chatbot and its answers (no names or numbers stored here)
--- Safe to import twice. Import BEFORE uploading the CRM and website files.
+-- Safe to import twice. Import BEFORE uploading the CRM files. Click the database enrollzy in the left panel first, then Import.
+-- v2 (5 Dec 2026): the check at the end no longer reads information_schema (the live database user may not read it).
 SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS listing_invites (
@@ -64,6 +65,6 @@ INSERT INTO `migrations` (`migration`, `batch`)
 SELECT '2026_12_05_130000_listing_invites', x.b FROM (SELECT COALESCE(MAX(`batch`), 0) + 1 AS b FROM `migrations`) x
 WHERE NOT EXISTS (SELECT 1 FROM `migrations` WHERE `migration` = '2026_12_05_130000_listing_invites');
 
--- check: 4 tables
-SELECT COUNT(*) AS tables_ok FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
-  AND TABLE_NAME IN ('listing_invites', 'listing_invite_optouts', 'listing_invite_templates', 'chatbot_logs');
+-- check: shows 4 numbers (rows in each new table, 0 at first); an error here means a table is missing
+SELECT (SELECT COUNT(*) FROM listing_invites) AS listing_invites, (SELECT COUNT(*) FROM listing_invite_optouts) AS optouts,
+  (SELECT COUNT(*) FROM listing_invite_templates) AS templates, (SELECT COUNT(*) FROM chatbot_logs) AS chatbot_logs;
