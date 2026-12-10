@@ -15,6 +15,7 @@ class Party extends Model
     protected $fillable = [
         'organization_id',
         'party_type',
+        'vendor_type_id', // 29 Nov 2026: Vendor Types master
         'name',
         'legal_name',
         'phone',
@@ -30,6 +31,11 @@ class Party extends Model
         'is_investor',
         'is_founder',
         'is_employee',
+        // 28 Nov 2026: shareholder & director register
+        'shares_held',
+        'share_class',
+        'is_director',
+        'din',
         'opening_balance',
         'current_balance',
         'status',
@@ -41,6 +47,8 @@ class Party extends Model
         'is_investor' => 'boolean',
         'is_founder' => 'boolean',
         'is_employee' => 'boolean',
+        'is_director' => 'boolean',
+        'shares_held' => 'decimal:2',
         'opening_balance' => 'decimal:2',
         'current_balance' => 'decimal:2',
     ];
@@ -88,5 +96,11 @@ class Party extends Model
     public function scopeInvestors($query)
     {
         return $query->where('is_investor', true);
+    }
+
+    /** 29 Nov 2026: the vendor's type (Vendor Types master) */
+    public function vendorType()
+    {
+        return $this->belongsTo(VendorType::class, 'vendor_type_id');
     }
 }

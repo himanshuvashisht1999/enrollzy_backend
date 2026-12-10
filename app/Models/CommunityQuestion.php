@@ -6,7 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class CommunityQuestion extends Model
 {
-    protected $fillable = ['user_id', 'category_id', 'question_text', 'image', 'status', 'is_active', 'views'];
+    protected $fillable = ['user_id', 'admin_id', 'category_id', 'question_text', 'image', 'status', 'is_active', 'is_verified', 'best_reply_id', 'views', 'edited_at'];
+    protected $casts = ['edited_at' => 'datetime', 'author_seen_at' => 'datetime'];
 
     public function user()
     {

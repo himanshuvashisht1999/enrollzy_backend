@@ -30,6 +30,7 @@ class Organisation extends Model
         'slug',
         'status',
         'is_top',
+        'is_online_partner',   // Enrollzy's online admission partner university (shown first on the Online Degrees pages)
         // University Specific (Core)
         'university_id',
         'affiliating_organisation_id', // a college's university
@@ -217,6 +218,10 @@ class Organisation extends Model
         'scholarship_test_name',
         'scholarship_test_dates',
         'scholarship_test_url',
+        'scholarship_test_classes',
+        'scholarship_test_mode',
+        'scholarship_test_fee',
+        'scholarship_test_benefit',
         'franchise_available',
         'franchise_contact_name',
         'franchise_contact_phone',

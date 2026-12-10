@@ -87,8 +87,8 @@
                                 <td class="text-end fw-bold text-success">₹{{ number_format($jv->total_debit, 2) }}</td>
                                 <td class="text-end fw-bold text-danger">₹{{ number_format($jv->total_credit, 2) }}</td>
                                 <td class="text-center">
-                                    <span class="badge {{ $jv->status === 'posted' ? 'bg-success' : 'bg-danger' }}">
-                                        {{ ucfirst($jv->status) }}
+                                    <span class="badge {{ $jv->status === 'posted' ? 'bg-success' : ($jv->status === 'draft' ? 'bg-warning text-dark' : 'bg-danger') }}">
+                                        {{ $jv->status === 'draft' ? 'Waiting for approval' : ucfirst($jv->status) }}
                                     </span>
                                 </td>
                                 <td class="text-center">

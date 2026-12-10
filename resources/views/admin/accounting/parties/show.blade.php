@@ -6,8 +6,9 @@
 <div class="container-fluid px-4 py-3">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
-            <a href="{{ route('admin.accounting.parties.index') }}" class="btn btn-outline-secondary btn-sm mb-2">
-                <i class="fas fa-arrow-left me-1"></i> Back to Parties
+            @php $toVendors = request('return') === 'vendors'; @endphp
+            <a href="{{ $toVendors ? route('admin.accounting.parties.index', ['type' => 'vendor']) : route('admin.accounting.parties.index') }}" class="btn btn-outline-secondary btn-sm mb-2">
+                <i class="fas fa-arrow-left me-1"></i> {{ $toVendors ? 'Back to Vendors' : 'Back to Parties' }}
             </a>
             <h3 class="fw-bold mb-1">{{ $party->name }}</h3>
             <p class="text-muted small mb-0">{{ $party->legal_name ?: 'Contact Statement & Transaction History' }}</p>
@@ -23,7 +24,7 @@
                     <i class="fas fa-plus me-1"></i> New Bill
                 </a>
             @endif
-            <a href="{{ route('admin.accounting.parties.edit', $party->id) }}" class="btn btn-outline-secondary btn-sm">
+            <a href="{{ route('admin.accounting.parties.edit', [$party->id] + ($toVendors ? ['return' => 'vendors'] : [])) }}" class="btn btn-outline-secondary btn-sm">
                 <i class="fas fa-edit me-1"></i> Edit
             </a>
         </div>

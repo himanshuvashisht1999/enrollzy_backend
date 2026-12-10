@@ -54,7 +54,7 @@
                                                     data-phone="{{ $isUnlocked ? $customer->phone : $maskedPhone }}" 
                                                     data-category="{{ $customer->category_id }}" 
                                                     data-lead-quality="{{ $customer->lead_quality_id }}">
-                                                    <i class="fas fa-phone-alt"></i> Call Again
+                                                    <i class="fas fa-eye"></i> View &amp; Update
                                                 </button>
                                             </div>
                                         </td>

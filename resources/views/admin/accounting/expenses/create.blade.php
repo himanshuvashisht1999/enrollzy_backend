@@ -54,9 +54,11 @@
                         <select name="party_id" class="form-select">
                             <option value="">— Direct Company Expense —</option>
                             @foreach($parties as $p)
-                                <option value="{{ $p->id }}" {{ old('party_id') == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
+                                <option value="{{ $p->id }}" {{ old('party_id', request('party_id')) == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
                             @endforeach
                         </select>
+                        {{-- 29 Nov 2026 --}}
+                        @can('accounting-parties-add')<a href="{{ route('admin.accounting.parties.create', ['type' => 'vendor', 'return' => 'expense']) }}" class="small" onclick="return confirm('Open the new vendor form? Anything typed on this expense so far is not kept.');"><i class="fas fa-plus me-1"></i>New vendor / payee</a>@endcan
                     </div>
 
                     <div class="col-md-4">

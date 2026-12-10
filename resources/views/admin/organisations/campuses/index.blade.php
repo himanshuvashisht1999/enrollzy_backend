@@ -1,6 +1,7 @@
 @extends('admin.layouts.master')
 
 @section('content')
+@php $liCan = isset(\App\Support\Listings\OwnerFields::TYPES[(int) $organisation->organisation_type_id]) && \Illuminate\Support\Facades\Route::has('listing-invites.compose') && auth()->user()?->can('organisations-edit'); @endphp
     @include('admin.partials.org_breadcrumb', ['bcOrg' => $organisation, 'bcHere' => 'campuses'])
     <div class="row">
         <div class="col-12">
@@ -9,6 +10,7 @@
                 <div class="page-title-right">
                     <a href="{{ route('admin.organisations.edit', $organisation->id) }}"
                         class="btn btn-secondary btn-sm me-2">Back to Details</a>
+                    @if($liCan)<a href="{{ route('listing-invites.compose', ['o' => $organisation->id]) }}" class="btn btn-outline-primary btn-sm me-2" title="Send the listing email to the whole institution"><i class="fas fa-envelope me-1"></i> Listing email</a>@endif
                     <a href="{{ route('admin.organisations.campuses.create', $organisation->id) }}"
                         class="btn btn-primary btn-sm">+ Add New Campus</a>
                 </div>
@@ -75,6 +77,7 @@
                                                 @endif
                                             </td>
                                             <td>
+                                                @if($liCan)<a href="{{ route('listing-invites.compose', ['o' => $organisation->id, 'c' => $campus->id]) }}" class="btn btn-sm btn-outline-primary me-1" title="Send listing email to this campus{{ $campus->campus_email ? ' (' . $campus->campus_email . ')' : '' }}"><i class="fas fa-envelope"></i></a>@endif
                                                 <a href="{{ route('admin.organisations.campuses.edit', ['organisation' => $organisation->id, 'campus' => $campus->id]) }}"
                                                     class="btn btn-sm btn-outline-primary me-1" title="Edit Campus">
                                                     <i class="fas fa-edit"></i>

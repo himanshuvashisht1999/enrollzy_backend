@@ -1,6 +1,7 @@
 @extends('admin.layouts.master')
 
 @section('content')
+@include('admin.organisations.partials.ai_extract_runner')
 <style>
 /* Highlight styling for fields NOT auto-filled by AI */
 .field-not-autofilled {
@@ -1371,14 +1372,9 @@ document.addEventListener('DOMContentLoaded', function () {
         aiStepLoading.classList.remove('d-none');
         aiStepPreview.classList.add('d-none');
 
-        fetch("{{ route('admin.ai-organisations.extract') }}", {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': "{{ csrf_token() }}"
-            },
-            body: JSON.stringify({
+        document.getElementById('aiWaitTime')?.remove();
+        // starts the job and checks back every 5 seconds (a long Claude run no longer ends in Cloudflare error 524)
+        window.aiExtractRun({
                 mode: mode,
                 url: url,
                 organisation_type_id: orgTypeId,
@@ -1389,22 +1385,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 custom_prompt: customPromptVal,
                 search_google: searchGoogle,
                 engine: window.aiEngine || 'gemini'
-            })
-        })
-        .then(async response => {
-            const contentType = response.headers.get('content-type') || '';
-            if (!contentType.includes('application/json')) {
-                const text = await response.text();
-                if (response.status === 504 || response.status === 502) {
-                    throw new Error('Server Gateway Timeout (' + response.status + '). The website may have taken too long to respond. Please try again or uncheck Search Grounding to speed up extraction.');
-                }
-                throw new Error(`Server returned HTTP ${response.status} (non-JSON response). Please check server logs.`);
-            }
-            const data = await response.json();
-            if (!response.ok || !data.success) {
-                throw new Error(data.message || `Server error (${response.status})`);
-            }
-            return data;
+            }, function (s) {
+            let el = document.getElementById('aiWaitTime');
+            if (!el) { el = document.createElement('div'); el.id = 'aiWaitTime'; el.className = 'small text-muted mt-3'; (document.querySelector('#aiStepLoading .py-4') || document.getElementById('aiStepLoading')).appendChild(el); }
+            el.textContent = 'Still working: ' + Math.floor(s / 60) + ' min ' + (s % 60) + ' s. A Claude run that opens many official pages can take 3 to 8 minutes. Keep this page open.';
         })
         .then(result => {
             if (result.success && result.data) {

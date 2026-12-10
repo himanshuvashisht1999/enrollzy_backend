@@ -10,6 +10,10 @@
         'content' => ['Course content', 'fa-align-left', ['curriculum', 'career_prospects', 'placement_details', 'industrial_collaboration', 'internship_ranking']],
         'docs' => ['Documents', 'fa-file-pdf', ['documents', 'documents.*']],
     ];
+    // 3 Dec 2026 (owner): online programme page content + delivery partner, on the edit screen once the columns exist
+    if (isset($organisationCourse) && $organisationCourse && \Illuminate\Support\Facades\Schema::hasColumn('organisation_courses', 'online_details')) {
+        $tabs = array_slice($tabs, 0, 4, true) + ['online' => ['Online page', 'fa-laptop', ['online_details', 'delivery_partner_id']]] + array_slice($tabs, 4, null, true);
+    }
     $keys = array_keys($tabs);
     $v = fn ($k) => old($k, isset($oc) && $oc ? $oc->$k : null);
     $pager = function (string $k) use ($keys, $tabs) {
@@ -120,7 +124,7 @@
                                 <label class="form-label fw-bold">Total Course Fee (₹)</label>
                                 <input type="number" step="0.01" min="0" name="total_fees" class="form-control" value="{{ $v('total_fees') }}" placeholder="e.g. 600000">
                             </div>
-                            @include('admin.organisation-courses.partials.extra-fields', ['only' => ['annual_fee_range', 'admission_fee', 'fee_payment_frequency', 'average_course_fee_range', 'installment_available', 'scholarship_available', 'refund_policy_available'], 'bare' => true])
+                            @include('admin.organisation-courses.partials.extra-fields', ['only' => ['fee_after_scholarship', 'annual_fee_range', 'admission_fee', 'fee_payment_frequency', 'average_course_fee_range', 'installment_available', 'scholarship_available', 'refund_policy_available'], 'bare' => true])
                             <div class="col-12">
                                 <label class="form-label fw-bold">Fees Structure Details</label>
                                 <textarea name="fees_structure" class="editor">{{ $v('fees_structure') }}</textarea>
@@ -165,6 +169,14 @@
                 </div>
                 {!! $pager('content') !!}
             </div>
+
+            @if(isset($tabs['online']))
+                {{-- Online page (3 Dec 2026): syllabus by term, specialisations, skills, careers, faculty, delivery partner --}}
+                <div class="tab-pane fade" id="uc-online" role="tabpanel" aria-labelledby="uc-online-tab">
+                    <div class="row">@include('admin.organisation-courses.partials.online-details')</div>
+                    {!! $pager('online') !!}
+                </div>
+            @endif
 
             {{-- Documents --}}
             <div class="tab-pane fade" id="uc-docs" role="tabpanel" aria-labelledby="uc-docs-tab">

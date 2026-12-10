@@ -10,6 +10,7 @@ use App\Models\Admin;
 use App\Models\TaskActivityLog;
 use App\Services\WorkManagement\ProjectMetricsService;
 use App\Services\WorkManagement\WorkHierarchyService;
+use App\Support\WorkManagement\WorkAccess;
 use Illuminate\Http\Request;
 use Yajra\DataTables\DataTables;
 use Illuminate\Support\Facades\Validator;
@@ -37,18 +38,18 @@ class MilestoneController extends Controller
                 ->addIndexColumn()
                 ->addColumn('name', function ($row) {
                     return '<div class="d-flex flex-column">' .
-                           '<span class="fw-bold text-dark">' . $row->title . '</span>' .
-                           '<small class="text-muted">' . ($row->description ? \Illuminate\Support\Str::limit($row->description, 40) : 'No description') . '</small>' .
+                           '<span class="fw-bold text-dark">' . e($row->title) . '</span>' .
+                           '<small class="text-muted">' . ($row->description ? e(\Illuminate\Support\Str::limit($row->description, 40)) : 'No description') . '</small>' .
                            '</div>';
                 })
                 ->addColumn('project', function ($row) {
-                    return $row->project ? '<a href="' . route('admin.work_management.projects.show', encrypt($row->project_id)) . '" class="text-decoration-none fw-semibold">' . $row->project->title . '</a>' : 'N/A';
+                    return $row->project ? '<a href="' . route('admin.work_management.projects.show', encrypt($row->project_id)) . '" class="text-decoration-none fw-semibold">' . e($row->project->title) . '</a>' : 'N/A';
                 })
                 ->addColumn('assigned_team', function ($row) {
-                    return $row->team ? '<span class="badge bg-soft-primary text-primary">' . $row->team->name . '</span>' : '<span class="text-muted small">No Team</span>';
+                    return $row->team ? '<span class="badge bg-soft-primary text-primary">' . e($row->team->name) . '</span>' : '<span class="text-muted small">No Team</span>';
                 })
                 ->addColumn('owner', function ($row) {
-                    return $row->owner->name ?? '<span class="text-muted small">Not Assigned</span>';
+                    return isset($row->owner->name) ? e($row->owner->name) : '<span class="text-muted small">Not Assigned</span>';
                 })
                 ->addColumn('progress_bar', function ($row) {
                     $val = $row->progress ?? 0;
@@ -80,6 +81,7 @@ class MilestoneController extends Controller
                     return $btn;
                 })
                 ->rawColumns(['name', 'project', 'assigned_team', 'owner', 'progress_bar', 'timeline', 'status', 'action'])
+                ->only(['DT_RowIndex', 'id', 'name', 'project', 'assigned_team', 'owner', 'progress_bar', 'timeline', 'status', 'action'])
                 ->make(true);
         }
 
@@ -93,7 +95,7 @@ class MilestoneController extends Controller
     public function create(Request $request)
     {
         $user = auth()->user();
-        $selectedProjectId = $request->project_id ? (is_numeric($request->project_id) ? $request->project_id : decrypt($request->project_id)) : null;
+        $selectedProjectId = $request->project_id ? WorkAccess::project($request->project_id)->id : null;
 
         $projectQuery = Project::where('status', 'active');
         WorkHierarchyService::applyProjectScope($projectQuery, $user);
@@ -122,8 +124,11 @@ class MilestoneController extends Controller
             return redirect()->back()->with('error', $validator->errors()->first())->withInput();
         }
 
+        // only under a project this person may see
+        $request->merge(['project_id' => WorkAccess::project($request->project_id)->id]);
+
         try {
-            $data = $request->all();
+            $data = $request->only(WorkAccess::MILESTONE_FIELDS);
             $data['organization_id'] = auth()->user()->organization_id ?? null;
             $data['created_by'] = auth()->id();
 
@@ -151,8 +156,7 @@ class MilestoneController extends Controller
     public function edit($id)
     {
         $user = auth()->user();
-        $id = decrypt($id);
-        $milestone = Milestone::findOrFail($id);
+        $milestone = WorkAccess::milestone($id);
 
         $projectQuery = Project::where('status', 'active');
         WorkHierarchyService::applyProjectScope($projectQuery, $user);
@@ -169,8 +173,7 @@ class MilestoneController extends Controller
 
     public function update(Request $request, $id)
     {
-        $id = decrypt($id);
-        $milestone = Milestone::findOrFail($id);
+        $milestone = WorkAccess::milestone($id);
 
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
@@ -184,8 +187,12 @@ class MilestoneController extends Controller
             return redirect()->back()->with('error', $validator->errors()->first())->withInput();
         }
 
+        if ((int) $request->project_id !== (int) $milestone->project_id) {
+            $request->merge(['project_id' => WorkAccess::project($request->project_id)->id]);
+        }
+
         try {
-            $data = $request->except(['_token', '_method']);
+            $data = $request->only(WorkAccess::MILESTONE_FIELDS);
             $milestone->update($data);
             ProjectMetricsService::updateProjectMetrics($milestone->project_id);
 
@@ -205,10 +212,12 @@ class MilestoneController extends Controller
 
     public function destroy($id)
     {
-        $id = decrypt($id);
-        $milestone = Milestone::findOrFail($id);
+        $milestone = WorkAccess::milestone($id);
         $projectId = $milestone->project_id;
+        // its tasks stay in the project, just no longer under this milestone
+        $moved = \App\Models\Tasks::where('milestone', $milestone->id)->update(['milestone' => null]);
         $milestone->delete();
+        TaskActivityLog::log('deleted', "Milestone '{$milestone->title}' deleted by " . auth()->user()->name . ($moved ? " ({$moved} task(s) kept in the project)" : ''), null, $projectId);
         ProjectMetricsService::updateProjectMetrics($projectId);
 
         return redirect()->back()->with('success', 'Milestone deleted successfully');
@@ -216,7 +225,8 @@ class MilestoneController extends Controller
 
     public function changeStatus(Request $request)
     {
-        $milestone = Milestone::findOrFail($request->milestone_id);
+        $milestone = WorkAccess::milestone($request->milestone_id);
+        $request->validate(['status' => 'required|string|max:30|alpha_dash']);
         $old = $milestone->status;
         $milestone->status = $request->status;
         if ($request->status == 'completed') {

@@ -9,6 +9,9 @@
             <h4 class="fw-bold text-dark m-0"><i class="fas fa-chart-line text-primary me-2"></i> Work Productivity & Operations Reports</h4>
             <small class="text-muted">High-level visibility into throughput, team workloads, project health, and logged hours</small>
         </div>
+        <a href="{{ route('admin.work_management.reports.export') }}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+            <i class="fas fa-file-csv me-1"></i> Download tasks (CSV)
+        </a>
     </div>
 
     <!-- Summary KPI Cards -->

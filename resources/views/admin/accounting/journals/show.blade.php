@@ -14,10 +14,22 @@
             <p class="text-muted small mb-0">{{ $journal->description }}</p>
         </div>
         <div class="d-flex gap-2">
-            @if($journal->status === 'posted' && $journal->entry_type !== 'reversal')
+            {{-- 24 Nov 2026: only manual journals can be reversed here; document entries are corrected from their document --}}
+            @if($journal->status === 'posted' && $journal->entry_type === 'manual' && optional($journal->transaction)->transaction_type === 'journal' && !optional($journal->transaction)->reference_type)
                 <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#reverseModal">
                     <i class="fas fa-undo me-1"></i> Reverse Voucher
                 </button>
+            @endif
+            {{-- 24 Nov 2026: a journal entered by staff waits for someone else to approve it --}}
+            @if($journal->status === 'draft')
+                <form action="{{ route('admin.accounting.journals.approve', $journal->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Approve and post this journal to the books?');">
+                    @csrf
+                    <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check me-1"></i> Approve &amp; Post</button>
+                </form>
+                <form action="{{ route('admin.accounting.journals.destroy', $journal->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this journal? It was never posted.');">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fas fa-trash me-1"></i> Delete</button>
+                </form>
             @endif
         </div>
     </div>
@@ -45,8 +57,8 @@
                     </span>
                 </span>
                 <span><strong>Status:</strong> 
-                    <span class="badge {{ $journal->status === 'posted' ? 'bg-success' : 'bg-danger' }} text-uppercase">
-                        {{ $journal->status }}
+                    <span class="badge {{ $journal->status === 'posted' ? 'bg-success' : ($journal->status === 'draft' ? 'bg-warning text-dark' : 'bg-danger') }} text-uppercase">
+                        {{ $journal->status === 'draft' ? 'waiting for approval' : $journal->status }}
                     </span>
                 </span>
                 <span><strong>Date:</strong> {{ $journal->journal_date->format('d F Y') }}</span>

@@ -98,7 +98,8 @@ class FilteredPageController extends Controller
         $coachingCategories = CoachingCategory::where('status', 1)->get();
         $programTypes = ProgramType::where('status', 1)->get();
         $courses = Course::where('status', 1)->orderBy('sort_order', 'asc')->orderBy('name', 'asc')->get();
-        return view('admin.filtered-pages.create', compact('schoolTypes', 'streams', 'coachingCategories', 'programTypes', 'courses'));
+        $rankingCategories = \Illuminate\Support\Facades\Schema::hasColumn('filtered_pages', 'ranking_category_id') ? self::rankingCategories() : collect();
+        return view('admin.filtered-pages.create', compact('schoolTypes', 'streams', 'coachingCategories', 'programTypes', 'courses', 'rankingCategories'));
     }
 
     public function store(Request $request)
@@ -112,6 +113,7 @@ class FilteredPageController extends Controller
         ]);
 
         $data = $request->all();
+        foreach (['ranking_category_id', 'ranking_limit'] as $k) if (array_key_exists($k, $data)) $data[$k] = (int) $data[$k] > 0 ? (int) $data[$k] : null;
         if ($request->hasFile('image')) {
             $imageName = time() . '_' . uniqid() . '.' . $request->image->extension();
             $request->image->move(public_path('images/filtered_pages'), $imageName);
@@ -130,7 +132,8 @@ class FilteredPageController extends Controller
         $coachingCategories = CoachingCategory::where('status', 1)->get();
         $programTypes = ProgramType::where('status', 1)->get();
         $courses = Course::where('status', 1)->orderBy('sort_order', 'asc')->orderBy('name', 'asc')->get();
-        return view('admin.filtered-pages.edit', compact('filteredPage', 'schoolTypes', 'streams', 'coachingCategories', 'programTypes', 'courses'));
+        $rankingCategories = \Illuminate\Support\Facades\Schema::hasColumn('filtered_pages', 'ranking_category_id') ? self::rankingCategories() : collect();
+        return view('admin.filtered-pages.edit', compact('filteredPage', 'schoolTypes', 'streams', 'coachingCategories', 'programTypes', 'courses', 'rankingCategories'));
     }
 
     public function update(Request $request, FilteredPage $filteredPage)
@@ -144,6 +147,7 @@ class FilteredPageController extends Controller
         ]);
 
         $data = $request->all();
+        foreach (['ranking_category_id', 'ranking_limit'] as $k) if (array_key_exists($k, $data)) $data[$k] = (int) $data[$k] > 0 ? (int) $data[$k] : null;
         if ($request->hasFile('image')) {
             $imageName = time() . '_' . uniqid() . '.' . $request->image->extension();
             $request->image->move(public_path('images/filtered_pages'), $imageName);
@@ -160,5 +164,13 @@ class FilteredPageController extends Controller
         $filteredPage->delete();
 
         return redirect()->route('admin.filtered-pages.index')->with('success', 'Filtered Page deleted successfully.');
+    }
+    /** 26 Nov 2026: ranking categories that have rankings (body + category, latest year, how many), for the "Ranking" picker. */
+    public static function rankingCategories()
+    {
+        return \Illuminate\Support\Facades\DB::table('ranking_categories as c')->join('ranking_bodies as b', 'b.id', '=', 'c.ranking_body_id')
+            ->join('entity_rankings as r', fn ($j) => $j->on('r.ranking_category_id', '=', 'c.id')->whereNull('r.deleted_at'))
+            ->groupBy('c.id', 'c.name', 'b.short_name', 'b.name')->orderBy('b.name')->orderBy('c.name')
+            ->selectRaw('c.id, c.name, COALESCE(b.short_name, b.name) as body, MAX(r.ranking_year) as year, COUNT(*) as n')->get();
     }
 }

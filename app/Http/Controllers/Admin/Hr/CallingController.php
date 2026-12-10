@@ -32,6 +32,10 @@ class CallingController extends Controller
         if ($this->isAdminStaff($request->staff_id)) {
             return response()->json(['status' => 0, 'message' => self::NO_ADMIN_LEADS]);
         }
+        // 28 Nov 2026 (Lead Hub): only to staff who have this student's lead pool
+        if (\App\Support\Leads\LeadAccess::notAllowedFor((int) $request->staff_id, [(int) $request->customer_id])) {
+            return response()->json(['status' => 0, 'message' => \App\Support\Leads\LeadAccess::refusal((int) $request->staff_id, [(int) $request->customer_id])]);
+        }
 
         $this->reassignLead($request->customer_id, $request->staff_id, auth()->user());
 
@@ -70,6 +74,10 @@ class CallingController extends Controller
         if ($staff->isAdminRole()) {
             return response()->json(['status' => 0, 'message' => self::NO_ADMIN_LEADS]);
         }
+        // 28 Nov 2026 (Lead Hub): only to staff who have these students' lead pools
+        if ($bad = \App\Support\Leads\LeadAccess::notAllowedFor((int) $staff->id, array_map('intval', $request->customer_ids))) {
+            return response()->json(['status' => 0, 'message' => count($bad) . ' of the ticked leads: ' . \App\Support\Leads\LeadAccess::refusal((int) $staff->id, $bad)]);
+        }
 
         $moved = 0;
         $same = 0;
@@ -100,70 +108,11 @@ class CallingController extends Controller
         return response()->json(['status' => 1, 'message' => ucfirst(implode('; ', $parts)) . '.']);
     }
 
-    /** move a lead to a staff member (latest assignment updated, older duplicates removed, activity logged) */
+    /** move a lead to a staff member (latest assignment updated, older duplicates removed, activity logged).
+     *  4 Dec 2026: the steps live in App\Support\Calling\LeadAssign::move, shared with the Lead Hub assign button. */
     private function reassignLead($customerId, $staffId, $user): void
     {
-        $request = (object) ['customer_id' => $customerId, 'staff_id' => $staffId];
-
-        $existingAssignment = \App\Models\LeadAssignment::where('customer_id', $request->customer_id)
-            ->orderBy('id', 'desc')
-            ->first();
-
-        if ($existingAssignment) {
-            $oldStaffId = $existingAssignment->staff_id;
-            $hasPastCallingHistory = \App\Models\CallingHistory::where('user_id', $request->customer_id)->exists();
-            $isReassigned = $hasPastCallingHistory || ($oldStaffId != $user->id) || ($existingAssignment->is_reassigned == 1);
-
-            $existingAssignment->staff_id = $request->staff_id;
-            $existingAssignment->assigned_by = $user->id;
-            $existingAssignment->is_reassigned = $isReassigned ? 1 : 0;
-            $existingAssignment->created_at = now();
-            $existingAssignment->updated_at = now();
-            $existingAssignment->save();
-
-            // Clean up any historical duplicate assignment records for this customer
-            \App\Models\LeadAssignment::where('customer_id', $request->customer_id)
-                ->where('id', '!=', $existingAssignment->id)
-                ->delete();
-
-            if ($isReassigned) {
-                \App\Models\LeadActivityLog::create([
-                    'customer_id' => $request->customer_id,
-                    'admin_id' => $user->id,
-                    'action_type' => 'reassigned',
-                    'description' => 'Lead reassigned to staff ID ' . $request->staff_id . ' from staff ID ' . $oldStaffId,
-                    'properties' => ['old_staff_id' => $oldStaffId, 'new_staff_id' => $request->staff_id]
-                ]);
-            } else {
-                \App\Models\LeadActivityLog::create([
-                    'customer_id' => $request->customer_id,
-                    'admin_id' => $user->id,
-                    'action_type' => 'assigned',
-                    'description' => 'Lead assigned to staff ID ' . $request->staff_id,
-                    'properties' => ['new_staff_id' => $request->staff_id]
-                ]);
-            }
-        } else {
-            $hasPastCallingHistory = \App\Models\CallingHistory::where('user_id', $request->customer_id)->exists();
-            $isReassigned = $hasPastCallingHistory ? 1 : 0;
-
-            \App\Models\LeadAssignment::create([
-                'customer_id' => $request->customer_id,
-                'staff_id' => $request->staff_id,
-                'assigned_by' => $user->id,
-                'is_reassigned' => $isReassigned
-            ]);
-
-            \App\Models\LeadActivityLog::create([
-                'customer_id' => $request->customer_id,
-                'admin_id' => $user->id,
-                'action_type' => $isReassigned ? 'reassigned' : 'assigned',
-                'description' => 'Lead assigned to staff ID ' . $request->staff_id . ($isReassigned ? ' (Reassigned / Previously Contacted)' : ''),
-                'properties' => ['new_staff_id' => $request->staff_id]
-            ]);
-        }
-
-        \App\Models\Admin::where('unlocked_lead_id', $request->customer_id)->update(['unlocked_lead_id' => null]);
+        \App\Support\Calling\LeadAssign::move((int) $customerId, (int) $staffId, $user);
     }
 
     public function bulkAssign(Request $request)
@@ -194,6 +143,10 @@ class CallingController extends Controller
 
         if (empty($customerIds)) {
             return redirect()->back()->with('error', 'No leads selected for assignment.');
+        }
+        // 28 Nov 2026 (Lead Hub): only to staff who have these students' lead pools
+        if ($bad = \App\Support\Leads\LeadAccess::notAllowedFor((int) $request->staff_id, array_map('intval', $customerIds))) {
+            return redirect()->back()->with('error', count($bad) . ' of these leads: ' . \App\Support\Leads\LeadAccess::refusal((int) $request->staff_id, $bad));
         }
 
         $user = auth()->user();
@@ -277,6 +230,10 @@ class CallingController extends Controller
     {
         $customerId = $request->customer_id;
         $user = auth()->user();
+        // 29 Nov 2026: CRM > Calling App > "Hide numbers from callers": callers ring from the app instead of seeing the number
+        if (\App\Support\CallingApp\CallingApp::laptopHidesNumbers($user)) { // 2 Dec 2026: also anyone with a linked phone
+            return response()->json(['status' => 0, 'message' => 'Numbers are hidden. Use "Ring on my phone": your phone dials the student.']);
+        }
         
         if ($user->unlocked_lead_id && $user->unlocked_lead_id != $customerId) {
             // Check if the previously unlocked lead is still assigned to this user and uncontacted
@@ -475,6 +432,11 @@ class CallingController extends Controller
             $customerFilterQuery->whereJsonContains('session_ids', (string)$request->session_id);
             $hasCustomerFilter = true;
         }
+        // 2 Dec 2026: "Referred only": students saved as a reference by a student (lead_references)
+        if ($request->boolean('referred') && \Illuminate\Support\Facades\Schema::hasTable('lead_references')) {
+            $customerFilterQuery->whereIn('id', \Illuminate\Support\Facades\DB::table('lead_references')->whereNotNull('customer_id')->select('customer_id'));
+            $hasCustomerFilter = true;
+        }
         // "Important only": the leads marked important on the call form (App\Support\Calling\LeadFlags)
         if ($request->boolean('important')) {
             $customerFilterQuery->whereIn('id', \Illuminate\Support\Facades\DB::table('important_leads')->select('customer_id'));
@@ -646,8 +608,8 @@ class CallingController extends Controller
                 }
             }
             
-            // Build subordinate leaderboard
-            foreach ($subordinates as $sub) {
+            // Build subordinate leaderboard (not needed by the phone app's lists)
+            foreach ($request->attributes->get('ez_lists') ? [] : $subordinates as $sub) {
                 $subAssignedQuery = \App\Models\LeadAssignment::where('staff_id', $sub->id)
                     ->whereDate('updated_at', '>=', $startDate)
                     ->whereDate('updated_at', '<=', $endDate);
@@ -756,6 +718,16 @@ class CallingController extends Controller
         }
         
         $unattemptedIds = $isTopLevel ? [] : array_diff($assignedToday, $workedOnCustomerIds);
+        // 2 Dec 2026 (owner): the Calling App (and the "Referred only" filter) list EVERY assigned lead not called yet after the
+        // follow-ups, whatever the assignment date (the date range otherwise hid leads assigned more than 7 days ago)
+        if (!$isTopLevel && ($request->attributes->get('ez_all_pending') || $request->boolean('referred'))) {
+            $pendingAll = \Illuminate\Support\Facades\DB::table('lead_assignments as la')->whereIn('la.staff_id', $query_staff_ids)
+                ->whereNotExists(fn ($q) => $q->from('lead_assignments as l2')->whereColumn('l2.customer_id', 'la.customer_id')->whereColumn('l2.id', '>', 'la.id'))
+                ->whereNotExists(fn ($q) => $q->from('calling_histories as h')->whereColumn('h.user_id', 'la.customer_id')->whereColumn('h.created_at', '>=', 'la.updated_at'))
+                ->when($hasCustomerFilter, fn ($q) => $q->whereIn('la.customer_id', $filteredCustomerIds ?: [0]))
+                ->pluck('la.customer_id')->all();
+            $unattemptedIds = array_values(array_unique(array_merge($unattemptedIds, array_diff($pendingAll, $workedOnCustomerIds))));
+        }
         if ($request->filled('call_status_id') && !in_array($request->call_status_id, ['new', 'unattempted', 'reassigned'])) {
             $unattemptedIds = [];
         }
@@ -1066,6 +1038,13 @@ class CallingController extends Controller
         // long date ranges hold thousands of rows: the tabs count them all, the page shows the first 500 of each list and
         // "See more" (?part=queue|team|done&offset=N, answered below) adds the next 500, so the page stays within memory
         $listTotals = ['queue' => $queue->count(), 'team' => $delegatedLeads->count(), 'done' => $workedHistory->count()];
+        // 30 Nov 2026: the Calling App's phone screens (App\Support\CallingApp\MobileData::crmLists) take these same three
+        // lists, so the phone and the laptop always show the same leads, order and counts
+        if ($request->attributes->get('ez_lists')) {
+            return ['queue' => $queue, 'team' => $delegatedLeads, 'done' => $workedHistory, 'totals' => $listTotals,
+                'assignments' => $assignmentsLookup, 'start' => $startDate, 'end' => $endDate, 'isTop' => $isTopLevel,
+                'followUpsDue' => $followUpsDueTodayCount, 'pending' => $pendingInQueueCount];
+        }
         $listLimit = 500;
         $fullLists = $request->filled('part') ? ['queue' => $queue, 'team' => $delegatedLeads, 'done' => $workedHistory] : null;
         $queue = $queue->take($listLimit)->values();
@@ -1121,6 +1100,7 @@ class CallingController extends Controller
         }
 
         $unlocked_lead_id = $user ? $user->unlocked_lead_id : null;
+        if ($user && \App\Support\CallingApp\CallingApp::laptopHidesNumbers($user)) $unlocked_lead_id = null; // 2 Dec 2026: no full numbers on the laptop
 
         // "See more": the next batch of one list's rows
         if ($fullLists) {
@@ -1232,6 +1212,7 @@ class CallingController extends Controller
 
     public function customerHistory($id)
     {
+        abort_unless(\App\Support\Leads\LeadAccess::canSee(auth()->user(), (int) $id), 403); // 28 Nov 2026 (Lead Hub): own pools only
         $customer = \App\Models\Customer::with('leadQuality')->find($id);
         
         $histories = \App\Models\CallingHistory::with([
@@ -1274,7 +1255,7 @@ class CallingController extends Controller
         $phone = $customer->phone ?? '';
         $user = auth()->user();
         
-        if($user && $user->unlocked_lead_id == $id) {
+        if($user && $user->unlocked_lead_id == $id && !\App\Support\CallingApp\CallingApp::laptopHidesNumbers($user)) {
             $displayPhone = $phone;
         } else {
             $displayPhone = strlen($phone) >= 10 ? substr($phone, 0, 2) . '••••••' . substr($phone, -2) : $phone;
@@ -1316,6 +1297,17 @@ class CallingController extends Controller
             </a>";
         }
         
+        // 3 Dec 2026 (owner): on a referred lead, who referred the student, linked to that student in the calling dashboard
+        $refHtml = '';
+        if ($customer && \App\Support\Calling\LeadReferences::ready()) {
+            $refLinks = \App\Support\Calling\LeadReferences::referredBy((int) $customer->id)->filter(fn ($r) => $r->referrer_id)->map(function ($r) {
+                $u = route('admin.students-crm.calling-dashboard.index', ['filter_name' => $r->referrer_id, 'staff_id' => 'all',
+                    'start_date' => now()->subDays(89)->toDateString(), 'end_date' => now()->toDateString()]);
+                return "<a href='" . e($u) . "' target='_blank' rel='noopener' class='fw-bold text-success text-decoration-underline'>" . e($r->referrer_name ?: 'Lead #' . $r->referrer_id) . "</a> <span class='text-muted'>#EZ-" . (int) $r->referrer_id . '</span>';
+            })->unique()->implode(', ');
+            if ($refLinks !== '') $refHtml = "<div class='mt-1 text-muted' style='font-size: 0.8rem;'><i class='fas fa-user-friends me-1 text-success'></i>Referred by {$refLinks}</div>";
+        }
+
         $headerHtml = "
         <div class='d-flex align-items-center justify-content-between w-100 pe-2 flex-wrap gap-2'>
             <div class='d-flex align-items-center gap-3'>
@@ -1333,6 +1325,7 @@ class CallingController extends Controller
                         <span class='text-muted opacity-50'>|</span>
                         {$statusBadgeHtml}
                     </div>
+                    {$refHtml}
                 </div>
             </div>
             <div class='d-flex align-items-center gap-2'>
@@ -1482,6 +1475,8 @@ class CallingController extends Controller
 
             $customerData = [
                 'email' => $customer->email,
+                'city' => $customer->city,   // 30 Nov 2026: City and D.o.b on the call form
+                'dob' => $customer->dob ? substr((string) $customer->dob, 0, 10) : null,
                 'current_course' => $curCourse,
                 'current_session' => $curSess,
                 'current_university' => $curUni,
@@ -1662,15 +1657,27 @@ class CallingController extends Controller
             
             $calling_actions = CallingAction::where('status', 1)->get();
 
+            // 2 Dec 2026: no full numbers on the laptop for people who must not see them (also inside the row data)
+            $hideNums = \App\Support\CallingApp\CallingApp::laptopHidesNumbers(auth()->user());
+            $maskRow = function ($row) use ($hideNums) {
+                $a = $row->toArray();
+                if ($hideNums) {
+                    $a['user_phone'] = \App\Support\CallingApp\CallingApp::mask($a['user_phone'] ?? '');
+                    if (isset($a['customer']) && is_array($a['customer'])) foreach (['phone', 'mobile', 'whatsapp_number', 'alternate_phone'] as $k) if (!empty($a['customer'][$k])) $a['customer'][$k] = \App\Support\CallingApp\CallingApp::mask($a['customer'][$k]);
+                }
+                return $a;
+            };
             return DataTables::of($data)
                 ->addIndexColumn()
+                ->editColumn('user_phone', fn ($row) => $hideNums ? \App\Support\CallingApp\CallingApp::mask($row->user_phone) : $row->user_phone)
+                ->editColumn('customer', fn ($row) => $maskRow($row)['customer'] ?? null)
                 ->addColumn('customer_info', function ($row) {
                     return $row->user_name ?? ($row->customer->name ?? 'N/A');
                 })
                 ->addColumn('status_info', function ($row) {
                     return $row->calling_status->name ?? 'N/A';
                 })
-                ->addColumn('action_info', function ($row) use ($calling_actions) {
+                ->addColumn('action_info', function ($row) use ($calling_actions, $maskRow) {
                     $options = '';
                     foreach ($calling_actions as $action) {
                         $selected = $row->calling_action_id == $action->id ? 'selected' : '';
@@ -1682,7 +1689,7 @@ class CallingController extends Controller
                                </select>";
                     
                     $logsJson = htmlspecialchars(json_encode($row->logs), ENT_QUOTES, 'UTF-8');
-                    $rowJson = htmlspecialchars(json_encode($row), ENT_QUOTES, 'UTF-8');
+                    $rowJson = htmlspecialchars(json_encode($maskRow($row)), ENT_QUOTES, 'UTF-8');
                     $infoIcon = "<i class='fas fa-info-circle text-primary ms-2 show-logs' style='cursor:pointer;' data-logs='{$logsJson}' data-bs-toggle='modal' data-bs-target='#logsModal' title='View Logs'></i>";
                     $viewIcon = "<i class='fas fa-eye text-success ms-2 show-details' style='cursor:pointer;' data-row='{$rowJson}' data-bs-toggle='modal' data-bs-target='#detailsModal' title='View Details'></i>";
 
@@ -1765,7 +1772,45 @@ class CallingController extends Controller
         if ($statusRecord && $statusRecord->comment_require === 'yes' && empty($request->remark)) {
             return response()->json(['status' => 0, 'message' => 'The comments field is required for this call status.']);
         }
+        // 30 Nov 2026: optional City and D.o.b on the call form
+        if ($request->filled('dob') && !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->dob)) {
+            return response()->json(['status' => 0, 'message' => 'Enter the date of birth as a date.']);
+        }
+        // "Punch lead": needs the university to punch at (checked before anything is saved)
+        $punch = $request->boolean('punch_lead') && \App\Support\Calling\LeadPunch::ready();
+        if ($punch && \App\Support\Calling\LeadPunch::university($request, Customer::find($request->customer_id)) === '') {
+            return response()->json(['status' => 0, 'message' => 'Pick the university to punch this lead at (Programme of interest).']);
+        }
 
+        // 4 Dec 2026 (owner: one status update was saved many times within seconds, 14 Oct): a second click, Enter or a slow
+        // network sent the same form again and every copy was saved. Now one save at a time per student and caller, and the same
+        // status (with the same remark) from the same caller within 2 minutes is not saved again.
+        $lockKey = 'calling-save:' . (int) $request->customer_id . ':' . (int) auth()->id();
+        $lock = rescue(fn () => \Illuminate\Support\Facades\Cache::lock($lockKey, 20), null, false);
+        $locked = $lock ? (bool) rescue(fn () => $lock->get(), true, false) : true;   // no lock support: rely on the 2-minute check
+        if (!$locked) {
+            return response()->json(['status' => 1, 'message' => 'This update is already being saved (it is saved once only).']);
+        }
+        try {
+            $remark = trim((string) $request->remark);
+            // the same status + remark within 2 minutes; with a written remark, within 2 hours (Shivali, 14 Oct: "Admission Taken,
+            // MA FROM SD CLG" saved 9 times between 19:40 and 21:22). Repeat tries with no remark (busy, not answered) still save.
+            $repeat = CallingHistory::where('user_id', $request->customer_id)->where('updated_by', auth()->id())
+                ->where('reason', $request->status_id)->where('created_at', '>=', $remark === '' ? now()->subMinutes(2) : now()->subHours(2))
+                ->where(fn ($w) => $remark === '' ? $w->whereNull('comment')->orWhere('comment', '') : $w->where('comment', $request->remark))
+                ->exists();
+            if ($repeat) {
+                return response()->json(['status' => 1, 'message' => 'Already saved a moment ago (not saved twice).']);
+            }
+            return $this->saveCall($request, $statusRecord, $punch);
+        } finally {
+            if ($lock) rescue(fn () => $lock->release(), null, false);
+        }
+    }
+
+    /** the call record itself (store() first checks it is not a repeat of the same save) */
+    private function saveCall(Request $request, $statusRecord, bool $punch)
+    {
         try {
             $customer = Customer::find($request->customer_id);
             $university_id = null;
@@ -1885,6 +1930,12 @@ class CallingController extends Controller
             if ($request->filled('email')) {
                 $customer->email = $request->email;
             }
+            if ($request->filled('city')) {
+                $customer->city = mb_substr(trim(strip_tags((string) $request->city)), 0, 100);
+            }
+            if ($request->filled('dob')) {
+                $customer->dob = $request->dob;
+            }
 
             $customer->save();
 
@@ -1911,7 +1962,7 @@ class CallingController extends Controller
             $historyCourseType = $request->filled('course_type') ? $request->course_type : ($customer->mode ?? null);
             $historySession = $request->filled('session') ? $request->session : (is_array($customer->session_ids) ? ($customer->session_ids[0] ?? null) : $customer->session_ids);
 
-            CallingHistory::create([
+            $history = CallingHistory::create([
                 'user_type' => 'customer',
                 'user_id' => $request->customer_id,
                 'category_id' => $request->category,
@@ -1921,7 +1972,10 @@ class CallingController extends Controller
                 'reason' => $request->status_id, // Legacy Status field
                 'calling_action_id' => $request->action_id,
                 'comment' => $request->remark,
-                'date_required' => $request->next_call_date, // Legacy Next Date field
+                // Legacy Next Date field. 4 Dec 2026: only for a status that asks for a next call date (CRM > Calling Status
+                // "date required"). The forms only hide the date box, so a date picked for an earlier status (e.g. "Call back",
+                // then "Not Interested") was saved too and kept a closed lead in the follow-ups.
+                'date_required' => ($statusRecord && $statusRecord->date_require === 'yes') ? $request->next_call_date : null,
                 'university_id' => $university_id,
                 'university_text' => $university_text,
                 'program_level_id' => $program_level_id,
@@ -1960,6 +2014,9 @@ class CallingController extends Controller
 
             // escalate to the team lead / mark important (call form), and close an escalation the team lead just called
             $flags = app(\App\Support\Calling\LeadFlags::class)->afterCall($request, (int) $request->customer_id, auth()->user());
+            if ($punch) {
+                $flags = trim(($flags ? $flags . ', ' : '') . \App\Support\Calling\LeadPunch::create($request, $customer->fresh(), auth()->user(), $history->id ?? null), ', ');
+            }
 
             return response()->json(['status' => 1, 'message' => 'Calling record saved successfully' . ($flags ? ' (' . $flags . ')' : '')]);
         } catch (\Exception $e) {

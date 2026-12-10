@@ -196,6 +196,32 @@
                                 @endforeach
                             </select>
                         </div>
+                        {{-- 26 Nov 2026: ownership now applies to university pages too (the website matches the first word: Trust, Minority ...) --}}
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Ownership</label>
+                            <select name="ownership_type" class="form-select select2" data-placeholder="Any ownership">
+                                <option value="">Any ownership</option>
+                                @foreach(['Government', 'Private', 'Trust', 'Minority'] as $own)
+                                    <option value="{{ $own }}" @selected($filteredPage->ownership_type && str_starts_with($filteredPage->ownership_type, $own))>{{ $own }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @if(\Illuminate\Support\Facades\Schema::hasColumn('filtered_pages', 'ranking_category_id'))
+                        {{-- 26 Nov 2026: a ranking page lists the ranked institutions in rank order (latest year), each with its rank --}}
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Ranking (lists the ranked institutions in rank order)</label>
+                            <select name="ranking_category_id" class="form-select select2" data-placeholder="No ranking">
+                                <option value="">No ranking</option>
+                                @foreach($rankingCategories ?? [] as $rc)
+                                    <option value="{{ $rc->id }}" @selected((int) $filteredPage->ranking_category_id === (int) $rc->id)>{{ $rc->body }} · {{ $rc->name }} ({{ $rc->year }}, {{ $rc->n }} entries)</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold small text-muted">Show top (with a ranking; empty = all ranked)</label>
+                            <input type="number" min="1" max="500" name="ranking_limit" class="form-control" value="{{ $filteredPage->ranking_limit }}" placeholder="e.g. 10">
+                        </div>
+                        @endif
                         <div class="col-md-6">
                             <label class="form-label fw-semibold small text-muted">Select Course (Optional)</label>
                             <select name="course_id" class="form-select select2" data-placeholder="Select Course (Optional)">

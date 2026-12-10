@@ -235,9 +235,50 @@ class AiOrganisationImportController extends Controller
     }
 
     /**
-     * AJAX endpoint to extract and research institution data from URL using Gemini
+     * AJAX endpoint to extract and research institution data from URL using Gemini / Claude.
+     *
+     * With "async": answers at once with a job id and does the work after the answer is sent, because Cloudflare cuts any
+     * request at 100 seconds (error 524) and a Claude run that opens many official pages takes several minutes. The page
+     * then asks extractStatus() every few seconds until the result is there.
      */
     public function extract(Request $request)
+    {
+        if (!$request->boolean('async')) {
+            return $this->extractNow($request);
+        }
+        $job = \Illuminate\Support\Str::random(40);
+        $adminId = auth('admin')->id();
+        \Illuminate\Support\Facades\Cache::put('ai_extract_job:' . $job, ['status' => 'running', 'admin' => $adminId, 'started' => now()->toIso8601String()], now()->addHours(2));
+        app()->terminating(function () use ($request, $job, $adminId) {
+            @ignore_user_abort(true);
+            @set_time_limit(1200);
+            try {
+                $result = $this->extractNow($request)->getData(true);
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $result = ['success' => false, 'message' => implode(' ', \Illuminate\Support\Arr::flatten($e->errors()))];
+            } catch (\Throwable $e) {
+                Log::error('AI Organisation Extract (background) Error: ' . $e->getMessage());
+                $result = ['success' => false, 'message' => $e->getMessage()];
+            }
+            \Illuminate\Support\Facades\Cache::put('ai_extract_job:' . $job, ['status' => 'done', 'admin' => $adminId, 'result' => $result], now()->addHours(2));
+        });
+        return response()->json(['success' => true, 'queued' => true, 'job' => $job]);
+    }
+
+    /** The result of a background extraction: {"status":"running"} until it is done, then the same reply extract() gives. */
+    public function extractStatus(string $job)
+    {
+        $state = \Illuminate\Support\Facades\Cache::get('ai_extract_job:' . $job);
+        if (!$state || (int) ($state['admin'] ?? 0) !== (int) auth('admin')->id()) {
+            return response()->json(['status' => 'unknown', 'success' => false, 'message' => 'This extraction is not known (it may have expired). Please run it again.'], 404);
+        }
+        if (($state['status'] ?? '') !== 'done') {
+            return response()->json(['status' => 'running', 'started' => $state['started'] ?? null]);
+        }
+        return response()->json(['status' => 'done'] + (array) ($state['result'] ?? ['success' => false, 'message' => 'No result was saved.']));
+    }
+
+    protected function extractNow(Request $request)
     {
         @set_time_limit(300);
         @ini_set('max_execution_time', '300');

@@ -884,6 +884,9 @@ PROMPT;
     /** Department / school / centre links found in a JavaScript site's menu data or script: [name => url]. Filled by readJavaScriptSiteData. */
     public array $jsAcademicLinks = [];
 
+    /** The menu group of each of those links: [name => "Departments" | "Centers" | ...]. */
+    public array $jsAcademicGroups = [];
+
     /**
      * $compact: only this page's own unit's key data files (HOD, faculty with count, description, programmes, labs), short;
      * used to read every department of a JavaScript department site in one go.
@@ -1090,17 +1093,19 @@ PROMPT;
     /**
      * Departments, schools and centres in a site's menu data: groups such as ["Departments", false, {name, link}, ...] or
      * {"title": "Departments", "children": [...]}, and any {name|title, link|url} whose address is a department / school /
-     * centre page. Adds them to $this->jsAcademicLinks as [name => absolute url].
+     * centre page. Adds them to $this->jsAcademicLinks as [name => absolute url], and the menu group each sits in
+     * ("Departments", "Centers"...) to $this->jsAcademicGroups as [name => group title].
      */
-    protected function collectAcademicLinks($node, bool $inGroup = false, int $depth = 0): void
+    protected function collectAcademicLinks($node, ?string $group = null, int $depth = 0): void
     {
         if (!is_array($node) || $depth > 8 || count($this->jsAcademicLinks) > 150) return;
         $groupWord = '/^\s*(academic\s+)?(departments?|schools?|faculties|centres?|centers?|institutes?|academic units)\s*$/i';
         // a group headed by its title: ["Departments", false, {...}, {...}] or {title: "Departments", items|children|links: [...]}
-        $isGroup = $inGroup;
-        if (array_is_list($node) && isset($node[0]) && is_string($node[0]) && preg_match($groupWord, $node[0])) $isGroup = true;
+        $inGroup = $group !== null;
+        $isGroup = $group;
+        if (array_is_list($node) && isset($node[0]) && is_string($node[0]) && preg_match($groupWord, $node[0])) $isGroup = trim($node[0]);
         foreach (['title', 'name', 'heading', 'label'] as $k) {
-            if (isset($node[$k]) && is_string($node[$k]) && preg_match($groupWord, $node[$k])) $isGroup = true;
+            if (isset($node[$k]) && is_string($node[$k]) && preg_match($groupWord, $node[$k])) $isGroup = trim($node[$k]);
         }
         $name = null;
         foreach (['name', 'title', 'label', 'text'] as $k) if (isset($node[$k]) && is_string($node[$k])) { $name = trim($node[$k]); break; }
@@ -1109,6 +1114,7 @@ PROMPT;
         if ($name && $link && preg_match('#^https?://#i', $link) && !preg_match($groupWord, $name) && mb_strlen($name) <= 90
             && ($inGroup || preg_match('#/(dept|depts|department|departments|school|schools|centre|center|faculty|faculties)/#i', $link))) {
             $this->jsAcademicLinks[$name] ??= $link;
+            if ($group !== null) $this->jsAcademicGroups[$name] ??= $group;
         }
         foreach ($node as $child) {
             if (is_array($child)) $this->collectAcademicLinks($child, $isGroup, $depth + 1);
@@ -1196,6 +1202,7 @@ PROMPT;
                 $result .= "=== MAIN BODY TEXT CONTENT ===\n" . mb_substr(trim($cleanText), 0, 70000, 'UTF-8');
                 // JavaScript-built sites send an almost empty page: read the data files the page loads instead
                 $this->jsAcademicLinks = [];
+                $this->jsAcademicGroups = [];
                 $result .= $this->readJavaScriptSiteData($html, $url);
                 // their menu data (or script) lists the departments / schools / centres: that is the official list
                 foreach ($this->jsAcademicLinks as $jName => $jUrl) {
@@ -1271,9 +1278,15 @@ PROMPT;
                 $structureMeta = "";
                 if (!empty($navData['departments'])) {
                     $structureMeta .= "\n=== DETECTED OFFICIAL DEPARTMENTS, SCHOOLS & ACADEMIC UNITS ON WEBSITE (" . count($navData['departments']) . ") ===\n";
+                    // the website's own menu groups ("Departments", "Centers"...), when its menu data names them
+                    $groups = array_intersect_key($this->jsAcademicGroups, $navData['departments']);
+                    if ($groups) {
+                        $counts = array_count_values($groups);
+                        $structureMeta .= "WEBSITE MENU GROUPS: " . implode(', ', array_map(fn ($g, $n) => "\"{$g}\" ({$n})", array_keys($counts), $counts)) . "\n";
+                    }
                     $dIdx = 1;
                     foreach ($navData['departments'] as $dName => $dUrl) {
-                        $structureMeta .= "{$dIdx}. {$dName} (URL: {$dUrl})\n";
+                        $structureMeta .= "{$dIdx}. {$dName} (URL: {$dUrl})" . (isset($groups[$dName]) ? " [menu group: {$groups[$dName]}]" : '') . "\n";
                         $dIdx++;
                     }
                     // department mode: each department's own official data (HOD, faculty count, description, programmes) when
@@ -2365,6 +2378,12 @@ MANDATORY TARGET ACADEMIC DEPARTMENTS / SCHOOLS / FACULTIES TO POPULATE ({$count
 
 STRICT EXHAUSTIVE MANDATE:
 - Institutions organize their academic units under various names: **Departments**, **Schools**, **Faculties**, **Institutes**, **Colleges**, **Centres**, **Divisions**, or direct **Academic Disciplines / Branches** (e.g. "School of Engineering & Technology", "Department of Computer Science", "Faculty of Law", "Institute of Biotechnology", "Civil Engineering", "Applied Mathematics").
+- WHEN THE LIST SHOWS "[menu group: ...]" LABELS: the institution's own "Departments" menu group (or "Schools" / "Faculties"
+  when that is what it calls them) IS the department list. Return EXACTLY one entry for EVERY item in that group, in that
+  order, even when an item's name sounds like a programme (e.g. "Integrated B.Tech-MBA Program", "Integrated Teacher Education
+  Programme": the institution lists it as a department), and NOTHING from any other group or without a label (Centers,
+  Centres of Excellence, programmes of study, workshops) unless the admin named it. The number of departments returned must
+  equal the number of items in that group. The rules below apply only when there are no menu group labels.
 - THIS LIST, READ FROM THE OFFICIAL WEBSITE'S OWN MENU, IS THE COMPLETE LIST. Return one entry for each academic department,
   school or academic / research centre in it, using the name as written (you may add "Department of" in front of a bare subject
   name, e.g. "Biotechnology" -> "Department of Biotechnology").

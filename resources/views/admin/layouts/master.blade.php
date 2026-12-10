@@ -278,57 +278,84 @@
                 </a>
             </li>
 
+            {{-- 6 Dec 2026: Company Documents (official use only) --}}
+            @if(\Illuminate\Support\Facades\Route::has('admin.company-documents.index') && $user && $user->can('company-documents-browse'))
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('admin.company-documents.*') ? 'active' : '' }}" href="{{ route('admin.company-documents.index') }}">
+                    <i class="fas fa-folder-open text-primary"></i> Company Documents
+                </a>
+            </li>
+            @endif
+            {{-- 5 Dec 2026: each employee's own Gmail inside the CRM --}}
+            @if(\Illuminate\Support\Facades\Route::has('admin.mail.index') && $user && !$isExpert && !$isAlumni)
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('admin.mail.*') ? 'active' : '' }}" href="{{ route('admin.mail.index') }}">
+                    <i class="fas fa-envelope text-danger"></i> Mail
+                </a>
+            </li>
+            @if($user->can('mailboxes-admin'))
+            <li class="nav-item">
+                <a class="nav-link {{ request()->routeIs('admin.mailboxes.*') ? 'active' : '' }}" href="{{ route('admin.mailboxes.index') }}">
+                    <i class="fas fa-inbox text-warning"></i> Staff Mailboxes
+                </a>
+            </li>
+            @endif
+            @endif
+
             @if($isAdmin)
                 <div class="sidebar-heading px-3 text-uppercase fw-bold">Core Management</div>
 
-                {{-- Digital Cards --}}
+                {{-- Digital Cards: admins only (29 Nov 2026) --}}
+                @if($user && $user->can('digital-cards-manage'))
                 <li class="nav-item">
                     <a class="nav-link {{ request()->routeIs('admin.digital-cards.*') ? 'active' : '' }}"
                         href="{{ route('admin.digital-cards.index') }}">
                         <i class="fas fa-id-card text-warning"></i> Digital Cards
                     </a>
                 </li>
+                @endif
 
                 {{-- Academics Group --}}
                 
 <!-- wrapped parent #academicsMenu -->
 @if($user && method_exists($user, 'canAny') && $user->canAny(['faculties-browse', 'faculty-designations-browse', 'faculty-types-browse', 'organisations-browse', 'organisation-courses-browse', 'exams-browse', 'dynamic-exams-browse', 'exm-exams-browse', 'cns-counsellings-browse', 'quality-browse', 'courses-browse', 'scholarships-browse', 'noteworthy-categories-browse', 'noteworthy-mentions-browse', 'trending-skills-browse', 'program-levels-browse', 'program-types-browse', 'stream-offereds-browse', 'disciplines-browse', 'specializations-browse', 'organisation-types-browse', 'accreditation-approvals-browse', 'campus-types-browse', 'facilities-browse', 'sports-browse', 'exam-stages-browse']))
 <li class="nav-item">
-                    <a class="nav-link d-flex justify-content-between align-items-center {{ request()->is('admin/faculties*', 'admin/faculty-designations*', 'admin/faculty-types*', 'admin/academic-directory*', 'admin/organisation-fields*', 'admin/organisations*', 'admin/exams*', 'admin/dynamic-exams*', 'admin/exam-module*', 'admin/counselling*', 'admin/quality*', 'admin/organisation-courses*', 'admin/courses*', 'admin/scholarships*', 'admin/experts*', 'admin/alumni*', 'admin/noteworthy*', 'admin/program-levels*', 'admin/program-types*', 'admin/stream-offereds*', 'admin/disciplines*', 'admin/specializations*', 'admin/organisation-types*', 'admin/accreditation-approvals*', 'admin/campus-types*', 'admin/campus_type_new*', 'admin/academic-classes*', 'admin/sports*', 'admin/facilities*', 'admin/exam-stages*') ? 'active' : 'collapsed' }}"
+                    <a class="nav-link d-flex justify-content-between align-items-center {{ request()->is('admin/faculties*', 'admin/faculty-designations*', 'admin/faculty-types*', 'admin/academic-directory*', 'admin/organisation-fields*', 'admin/organisations*', 'admin/online-delivery-partners*', 'admin/agreements*', 'admin/listing-claims*', 'admin/listing-changes*', 'admin/listing-replies*', 'admin/exams*', 'admin/dynamic-exams*', 'admin/exam-module*', 'admin/counselling*', 'admin/quality*', 'admin/organisation-courses*', 'admin/courses*', 'admin/scholarships*', 'admin/experts*', 'admin/alumni*', 'admin/noteworthy*', 'admin/program-levels*', 'admin/program-types*', 'admin/stream-offereds*', 'admin/disciplines*', 'admin/specializations*', 'admin/organisation-types*', 'admin/accreditation-approvals*', 'admin/campus-types*', 'admin/campus_type_new*', 'admin/academic-classes*', 'admin/sports*', 'admin/facilities*', 'admin/exam-stages*') ? 'active' : 'collapsed' }}"
                         data-bs-toggle="collapse" href="#academicsMenu" role="button"
-                        aria-expanded="{{ request()->is('admin/faculties*', 'admin/faculty-designations*', 'admin/faculty-types*', 'admin/academic-directory*', 'admin/organisation-fields*', 'admin/organisations*', 'admin/exams*', 'admin/dynamic-exams*', 'admin/exam-module*', 'admin/counselling*', 'admin/quality*', 'admin/organisation-courses*', 'admin/courses*', 'admin/scholarships*', 'admin/experts*', 'admin/alumni*', 'admin/noteworthy*', 'admin/program-levels*', 'admin/program-types*', 'admin/stream-offereds*', 'admin/disciplines*', 'admin/specializations*', 'admin/organisation-types*', 'admin/accreditation-approvals*', 'admin/campus-types*', 'admin/campus_type_new*', 'admin/academic-classes*', 'admin/sports*', 'admin/facilities*', 'admin/exam-stages*') ? 'true' : 'false' }}">
+                        aria-expanded="{{ request()->is('admin/faculties*', 'admin/faculty-designations*', 'admin/faculty-types*', 'admin/academic-directory*', 'admin/organisation-fields*', 'admin/organisations*', 'admin/online-delivery-partners*', 'admin/agreements*', 'admin/listing-claims*', 'admin/listing-changes*', 'admin/listing-replies*', 'admin/exams*', 'admin/dynamic-exams*', 'admin/exam-module*', 'admin/counselling*', 'admin/quality*', 'admin/organisation-courses*', 'admin/courses*', 'admin/scholarships*', 'admin/experts*', 'admin/alumni*', 'admin/noteworthy*', 'admin/program-levels*', 'admin/program-types*', 'admin/stream-offereds*', 'admin/disciplines*', 'admin/specializations*', 'admin/organisation-types*', 'admin/accreditation-approvals*', 'admin/campus-types*', 'admin/campus_type_new*', 'admin/academic-classes*', 'admin/sports*', 'admin/facilities*', 'admin/exam-stages*') ? 'true' : 'false' }}">
                         <span><i class="fas fa-graduation-cap"></i> Academics</span>
                         <i class="fas fa-chevron-down small menu-arrow"></i>
                     </a>
-                    <div class="collapse {{ request()->is('admin/faculties*', 'admin/faculty-designations*', 'admin/faculty-types*', 'admin/academic-directory*', 'admin/organisation-fields*', 'admin/organisations*', 'admin/exams*', 'admin/dynamic-exams*', 'admin/exam-module*', 'admin/counselling*', 'admin/quality*', 'admin/organisation-courses*', 'admin/courses*', 'admin/scholarships*', 'admin/noteworthy*', 'admin/program-levels*', 'admin/program-types*', 'admin/stream-offereds*', 'admin/disciplines*', 'admin/specializations*', 'admin/organisation-types*', 'admin/accreditation-approvals*', 'admin/campus-types*', 'admin/campus_type_new*', 'admin/academic-classes*', 'admin/sports*', 'admin/facilities*', 'admin/exam-stages*') ? 'show' : '' }}"
+                    <div class="collapse {{ request()->is('admin/faculties*', 'admin/faculty-designations*', 'admin/faculty-types*', 'admin/academic-directory*', 'admin/organisation-fields*', 'admin/organisations*', 'admin/online-delivery-partners*', 'admin/agreements*', 'admin/listing-claims*', 'admin/listing-changes*', 'admin/listing-replies*', 'admin/exams*', 'admin/dynamic-exams*', 'admin/exam-module*', 'admin/counselling*', 'admin/quality*', 'admin/organisation-courses*', 'admin/courses*', 'admin/scholarships*', 'admin/noteworthy*', 'admin/program-levels*', 'admin/program-types*', 'admin/stream-offereds*', 'admin/disciplines*', 'admin/specializations*', 'admin/organisation-types*', 'admin/accreditation-approvals*', 'admin/campus-types*', 'admin/campus_type_new*', 'admin/academic-classes*', 'admin/sports*', 'admin/facilities*', 'admin/exam-stages*') ? 'show' : '' }}"
                         id="academicsMenu">
                         <ul class="nav flex-column ps-3">
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.academic-directory.*') ? 'active' : '' }}"
                                     href="{{ route('admin.academic-directory.index') }}">Directory & Reports</a></li>
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.organisations.*') || request()->routeIs('admin.organisation-courses.*') ? 'active' : '' }}"
                                     href="{{ route('admin.organisations.index') }}">Organisations</a></li>
+                            @if($user->can('organisations-edit'))<li><a class="nav-link sub-link {{ request()->routeIs('admin.online-delivery-partners.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.online-delivery-partners.index') }}">Online Delivery Partners</a></li>@endif {{-- 3 Dec 2026 --}}
+                            @if(\Illuminate\Support\Facades\Route::has('admin.agreements.index') && $user->can('organisation-agreements-browse'))<li><a class="nav-link sub-link {{ request()->routeIs('admin.agreements.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.agreements.index') }}"><i class="fas fa-file-signature me-1"></i> Agreements &amp; MOUs</a></li>@endif {{-- 4 Dec 2026: official use only --}}
+@php $claimsOpen = rescue(fn () => \Illuminate\Support\Facades\DB::table('listing_claims')->where('status', 'pending')->count(), 0, false); $ownerChangesOpen = rescue(fn () => \Illuminate\Support\Facades\DB::table('listing_change_requests')->where('status', 'pending')->count(), 0, false); @endphp
+                            <li><a class="nav-link sub-link d-flex justify-content-between align-items-center {{ request()->routeIs('listing-claims.*') ? 'active' : '' }}"
+                                    href="{{ route('listing-claims.index') }}">Listing Claims @if($claimsOpen)<span class="badge rounded-pill bg-warning text-dark">{{ $claimsOpen }}</span>@endif</a></li>
+                            <li><a class="nav-link sub-link d-flex justify-content-between align-items-center {{ request()->routeIs('listing-changes.*') ? 'active' : '' }}"
+                                    href="{{ route('listing-changes.index') }}">Owner Change Requests @if($ownerChangesOpen)<span class="badge rounded-pill bg-warning text-dark">{{ $ownerChangesOpen }}</span>@endif</a></li>
+@php $ownerRepliesOpen = rescue(fn () => \Illuminate\Support\Facades\DB::table('listing_review_replies')->where('status', 'pending')->count(), 0, false); @endphp
+                            <li><a class="nav-link sub-link d-flex justify-content-between align-items-center {{ request()->routeIs('listing-replies.*') ? 'active' : '' }}"
+                                    href="{{ route('listing-replies.index') }}">Owner Review Replies @if($ownerRepliesOpen)<span class="badge rounded-pill bg-warning text-dark">{{ $ownerRepliesOpen }}</span>@endif</a></li>
+                            @if(\Illuminate\Support\Facades\Route::has('listing-invites.index'))@can('organisations-edit')
+                            <li><a class="nav-link sub-link {{ request()->routeIs('listing-invites.*') ? 'active' : '' }}"
+                                    href="{{ route('listing-invites.index') }}">Listing Emails</a></li>
+                            @endcan @endif
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.faculties.*') ? 'active' : '' }}"
                                     href="{{ route('admin.faculties.index') }}">Faculty Master</a></li>
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.organisation-fields.*') ? 'active' : '' }}"
                                     href="{{ route('admin.organisation-fields.index') }}">Organisation Fields</a></li>
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.ai-organisations.update') ? 'active' : '' }}"
                                     href="{{ route('admin.ai-organisations.update') }}">Update by Gemini / Claude</a></li>
-                            <!-- wrapped sublink missing -->
-{{--
-@if($user && method_exists($user, 'can') && $user->can('exams-browse'))
-<li><a class="nav-link sub-link {{ request()->routeIs('admin.exams.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.exams.index') }}">Exams List</a></li>
-@endif
---}}
-
-                            <!-- wrapped sublink missing -->
-{{-- Old "Dynamic Exams" module: hidden from the sidebar, replaced by the Exam Module. The pages and data are untouched
-     (still reachable at /admin/dynamic-exams); remove the comment to show the link again.
-@if($user && method_exists($user, 'can') && $user->can('dynamic-exams-browse'))
-<li><a class="nav-link sub-link {{ request()->routeIs('admin.dynamic-exams.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.dynamic-exams.index') }}">Dynamic Exams</a></li>
-@endif
---}}
+                            {{-- old "Exams List" and "Dynamic Exams" retired 10 Nov 2026: exams live in the Exam Module --}}
 
 @if($user && method_exists($user, 'can') && $user->can('exm-exams-browse'))
 <li><a class="nav-link sub-link {{ request()->routeIs('admin.exam-module.*') ? 'active' : '' }}"
@@ -483,11 +510,7 @@
                                     href="{{ route('admin.languages.index') }}">Languages</a></li>
 @endif
 
-                            <!-- wrapped sublink missing -->
-@if($user && method_exists($user, 'can') && $user->can('exam-stages-browse'))
-<li><a class="nav-link sub-link {{ request()->routeIs('admin.exam-stages.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.exam-stages.index') }}">Exam Stages</a></li>
-@endif
+                            {{-- old "Exam Stages" retired 10 Nov 2026 (Exam Module stages are set per exam) --}}
 
                             <!-- wrapped caste-categories -->
 @if($user && method_exists($user, 'can') && $user->can('caste-categories-browse'))
@@ -742,15 +765,22 @@
 @endif
 
                             <!-- wrapped sublink missing -->
+@php $kzWaiting = \App\Support\Community\CommunityNotify::waiting(); @endphp {{-- Ask Enrollzy posts waiting for the team --}}
 @if($user && method_exists($user, 'can') && $user->can('community-questions-browse'))
 <li><a class="nav-link sub-link {{ request()->routeIs('admin.community-questions.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.community-questions.index') }}">Questions</a></li>
+                                    href="{{ route('admin.community-questions.index', $kzWaiting['questions'] ? ['status' => 'pending'] : []) }}">Questions @if($kzWaiting['questions'])<span class="badge bg-warning text-dark ms-1" title="Waiting for review">{{ $kzWaiting['questions'] }}</span>@endif</a></li>
 @endif
 
                             <!-- wrapped community-replies -->
 @if($user && method_exists($user, 'can') && $user->can('community-replies-browse'))
 <li><a class="nav-link sub-link {{ request()->routeIs('admin.community-replies.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.community-replies.index') }}">Answers</a></li>
+                                    href="{{ route('admin.community-replies.index', $kzWaiting['replies'] ? ['status' => 'pending'] : []) }}">Answers @if($kzWaiting['replies'])<span class="badge bg-warning text-dark ms-1" title="Waiting for review">{{ $kzWaiting['replies'] }}</span>@endif</a></li>
+@endif
+@if($user && method_exists($user, 'can') && $user->can('community-questions-browse'))
+<li><a class="nav-link sub-link {{ request()->routeIs('admin.community-reports.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.community-reports.index') }}">Reports @if($kzWaiting['reports'])<span class="badge bg-danger ms-1" title="Reported posts to review">{{ $kzWaiting['reports'] }}</span>@endif</a></li>
+<li><a class="nav-link sub-link {{ request()->routeIs('admin.community-rules.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.community-rules.edit') }}">Rules</a></li>
 @endif
 
                         </ul>
@@ -943,33 +973,33 @@
                     <div class="collapse {{ request()->is('admin/work-management*') ? 'show' : '' }}" id="workManagementMenu">
                         <ul class="nav flex-column ps-3">
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Dashboards</div>
-                            @if($isAdmin || ($user && $user->canAny(['work-management-dashboard-browse', 'work-management-browse'])))
+                            @if(($user && $user->canAny(['work-management-dashboard-browse', 'work-management-browse'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.dashboard.overview') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.dashboard.overview') }}"><i class="fas fa-tachometer-alt me-1 text-primary"></i> Work Overview</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['work-management-my-work-browse', 'work-management-browse'])))
+                            @if($user) {{-- own work: every staff login --}}
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.dashboard.my_work') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.dashboard.my_work') }}"><i class="fas fa-user-check me-1 text-info"></i> My Work Hub</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['work-management-team-work-browse', 'work-management-browse'])))
+                            @if(($user && $user->canAny(['work-management-team-work-browse', 'work-management-browse'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.dashboard.team_work') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.dashboard.team_work') }}"><i class="fas fa-users-cog me-1 text-success"></i> Team Workloads</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['work-management-calendar-browse', 'work-management-browse'])))
+                            @if($user) {{-- own work: every staff login --}}
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.dashboard.calendar') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.dashboard.calendar') }}"><i class="fas fa-calendar-alt me-1 text-warning"></i> Work Calendar</a></li>
                             @endif
 
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Work Execution</div>
-                            @if($isAdmin || ($user && $user->can('work-management-projects-browse')))
+                            @if(($user && $user->can('work-management-projects-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.projects.*') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.projects.index') }}"><i class="fas fa-folder-open me-1 text-primary"></i> Projects</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('work-management-milestones-browse')))
+                            @if(($user && $user->can('work-management-milestones-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.milestones.*') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.milestones.index') }}"><i class="fas fa-flag-checkered me-1 text-info"></i> Milestones</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('work-management-tasks-browse')))
+                            @if($user) {{-- own tasks: every staff login, filtered per person --}}
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.tasks.index') || request()->routeIs('admin.work_management.tasks.show') || request()->routeIs('admin.work_management.tasks.create') || request()->routeIs('admin.work_management.tasks.edit') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.tasks.index') }}"><i class="fas fa-tasks me-1 text-warning"></i> Tasks & Subtasks</a></li>
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.tasks.kanban') ? 'active' : '' }}"
@@ -977,31 +1007,31 @@
                             @endif
 
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Organization & Collaboration</div>
-                            @if($isAdmin || ($user && $user->can('work-management-teams-browse')))
+                            @if(($user && $user->can('work-management-teams-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.teams.*') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.teams.index') }}"><i class="fas fa-sitemap me-1 text-primary"></i> Internal Teams</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('work-management-partners-browse')))
+                            @if(($user && $user->can('work-management-partners-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.partners.*') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.partners.index') }}"><i class="fas fa-handshake me-1 text-info"></i> External Partners</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('work-management-meetings-browse')))
+                            @if(($user && $user->can('work-management-meetings-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.meetings.*') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.meetings.index') }}"><i class="fas fa-video me-1 text-danger"></i> Meetings & Syncs</a></li>
                             @endif
 
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Analytics</div>
-                            @if($isAdmin || ($user && $user->can('work-management-reports-browse')))
+                            @if(($user && $user->can('work-management-reports-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.reports.*') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.reports.index') }}"><i class="fas fa-chart-line me-1 text-primary"></i> Work Reports</a></li>
                             @endif
 
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Master Configurations</div>
-                            @if($isAdmin || ($user && $user->can('work-management-categories-browse')))
+                            @if(($user && $user->can('work-management-categories-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.categories.*') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.categories.index') }}"><i class="fas fa-tags me-1 text-primary"></i> Project Categories</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('work-management-types-browse')))
+                            @if(($user && $user->can('work-management-types-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.work_management.types.*') ? 'active' : '' }}"
                                     href="{{ route('admin.work_management.types.index') }}"><i class="fas fa-layer-group me-1 text-info"></i> Project Types</a></li>
                             @endif
@@ -1011,94 +1041,146 @@
                 @endif
 
                 {{-- Accounting & Finance Group (Double-Entry General Ledger System) --}}
-                @if(($user && method_exists($user, 'canAny') && $user->canAny(['accounting-dashboard-browse', 'accounting-dashboard-view', 'accounting-coa-browse', 'accounting-chart-of-accounts-browse', 'accounting-parties-browse', 'accounting-invoices-browse', 'accounting-bills-browse', 'accounting-expenses-browse', 'accounting-funding-browse', 'accounting-banking-browse', 'accounting-journals-browse', 'accounting-reports-browse', 'accounting-reports-trial-balance', 'accounting-trial-balance-browse', 'accounting-profit-loss-browse', 'accounting-balance-sheet-browse', 'accounting-general-ledger-browse', 'accounting-customer-ageing-browse', 'accounting-vendor-ageing-browse', 'accounting-gst-report-browse', 'accounting-tds-report-browse'])) || (isset($isAdmin) && $isAdmin))
+                @if(($user && method_exists($user, 'canAny') && $user->canAny(['accounting-dashboard-browse', 'accounting-dashboard-view', 'accounting-coa-browse', 'accounting-chart-of-accounts-browse', 'accounting-parties-browse', 'accounting-invoices-browse', 'accounting-bills-browse', 'accounting-expenses-browse', 'accounting-funding-browse', 'accounting-banking-browse', 'accounting-journals-browse', 'accounting-reports-browse', 'accounting-reports-trial-balance', 'accounting-trial-balance-browse', 'accounting-profit-loss-browse', 'accounting-balance-sheet-browse', 'accounting-general-ledger-browse', 'accounting-customer-ageing-browse', 'accounting-vendor-ageing-browse', 'accounting-gst-report-browse', 'accounting-tds-report-browse', 'billing-invoices-browse', 'billing-payments-browse', 'billing-clients-browse', 'billing-services-browse'])))
                 <li class="nav-item">
-                    <a class="nav-link d-flex justify-content-between align-items-center {{ request()->is('admin/accounting*') ? 'active' : 'collapsed' }}"
+                    <a class="nav-link d-flex justify-content-between align-items-center {{ request()->is('admin/accounting*', 'admin/billing*') ? 'active' : 'collapsed' }}"
                         data-bs-toggle="collapse" href="#accountingFinanceMenu" role="button"
-                        aria-expanded="{{ request()->is('admin/accounting*') ? 'true' : 'false' }}">
+                        aria-expanded="{{ request()->is('admin/accounting*', 'admin/billing*') ? 'true' : 'false' }}">
                         <span><i class="fas fa-coins me-2 text-warning"></i>Accounting & Finance</span>
                         <i class="fas fa-chevron-down small menu-arrow"></i>
                     </a>
-                    <div class="collapse {{ request()->is('admin/accounting*') ? 'show' : '' }}" id="accountingFinanceMenu">
+                    <div class="collapse {{ request()->is('admin/accounting*', 'admin/billing*') ? 'show' : '' }}" id="accountingFinanceMenu">
                         <ul class="nav flex-column ps-3">
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Overview</div>
-                            @if($isAdmin || ($user && $user->canAny(['accounting-dashboard-browse', 'accounting-dashboard-view'])))
+                            @if(($user && $user->canAny(['accounting-dashboard-browse', 'accounting-dashboard-view'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.dashboard') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.dashboard') }}"><i class="fas fa-chart-pie me-1 text-primary"></i> Accounting Dashboard</a></li>
                             @endif
+                            {{-- 28 Nov 2026 (Phase 4): admins only (Gate::before) --}}
+                            @if($user && $user->can('accounting-settings-manage'))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.opening_balances.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.accounting.opening_balances.index') }}"><i class="fas fa-flag-checkered text-success me-1"></i> Opening Balances</a></li>
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.settings.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.accounting.settings.edit') }}"><i class="fas fa-cog text-secondary me-1"></i> Accounting Settings</a></li>
+                            @endif
+
+                            {{-- 29 Nov 2026: the Billing module lives here (it was also a separate "Billing Module" menu); customer invoices are made in Billing --}}
+                            @if($user && $user->canAny(['billing-invoices-browse', 'billing-payments-browse', 'billing-clients-browse', 'billing-services-browse', 'home-services-browse']))
+                            <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Billing (Customer Invoices)</div>
+                            @endif
+                            @if($user && $user->can('billing-invoices-browse'))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.invoices.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.billing.invoices.index') }}"><i class="fas fa-file-invoice text-primary me-1"></i> Invoices</a></li>
+                            @endif
+                            @if($user && $user->can('billing-payments-browse'))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.payments.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.billing.payments.index') }}"><i class="fas fa-money-bill-wave text-success me-1"></i> Payments Received</a></li>
+                            @endif
+                            @if($user && $user->canAny(['billing-clients-browse', 'billing-invoices-browse']))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.clients.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.billing.clients.index') }}"><i class="fas fa-user-friends text-info me-1"></i> Clients</a></li>
+                            @endif
+                            @if($user && $user->can('billing-invoices-browse'))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.organisations.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.billing.organisations.index') }}"><i class="fas fa-university text-warning me-1"></i> Organisation Billing</a></li>
+                            @endif
+                            @if($user && $user->canAny(['billing-services-browse', 'home-services-browse']))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.services.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.billing.services.index') }}"><i class="fas fa-concierge-bell text-secondary me-1"></i> Services</a></li>
+                            @endif
 
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Ledger & Master</div>
-                            @if($isAdmin || ($user && $user->canAny(['accounting-chart-of-accounts-browse', 'accounting-coa-browse'])))
+                            @if(($user && $user->canAny(['accounting-chart-of-accounts-browse', 'accounting-coa-browse'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.chart_of_accounts.*') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.chart_of_accounts.index') }}"><i class="fas fa-sitemap me-1 text-info"></i> Chart of Accounts</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('accounting-parties-browse')))
-                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.parties.*') ? 'active' : '' }}"
+                            @if(($user && $user->can('accounting-parties-browse')))
+                            @php $onVendors = request()->routeIs('admin.accounting.parties.*') && (request('type') === 'vendor' || request('return') === 'vendors'); @endphp
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.parties.*') && !$onVendors ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.parties.index') }}"><i class="fas fa-address-book me-1 text-success"></i> Parties Directory</a></li>
                             @endif
 
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Receivables & Payables</div>
-                            @if($isAdmin || ($user && $user->can('accounting-invoices-browse')))
-                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.invoices.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.accounting.invoices.index') }}"><i class="fas fa-file-invoice me-1 text-primary"></i> Sales Invoices (AR)</a></li>
+                            {{-- 29 Nov 2026: vendors = parties ticked as vendor; view / edit / add from one list --}}
+                            @if(($user && $user->can('accounting-parties-browse')))
+                            <li><a class="nav-link sub-link {{ ($onVendors ?? false) ? 'active' : '' }}"
+                                    href="{{ route('admin.accounting.parties.index', ['type' => 'vendor']) }}"><i class="fas fa-truck me-1 text-danger"></i> Vendors</a></li>
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.vendor_types.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.accounting.vendor_types.index') }}"><i class="fas fa-tags me-1 text-danger"></i> Vendor Types</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('accounting-bills-browse')))
+                            @if(($user && $user->can('accounting-bills-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.bills.*') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.bills.index') }}"><i class="fas fa-file-invoice-dollar me-1 text-danger"></i> Vendor Bills (AP)</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('accounting-expenses-browse')))
+                            @if(($user && $user->can('accounting-expenses-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.expenses.*') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.expenses.index') }}"><i class="fas fa-receipt me-1 text-warning"></i> Expenses & Claims</a></li>
                             @endif
 
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Treasury & Journal</div>
-                            @if($isAdmin || ($user && $user->can('accounting-funding-browse')))
+                            @if(($user && $user->can('accounting-funding-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.funding.*') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.funding.index') }}"><i class="fas fa-hand-holding-usd me-1 text-warning"></i> Funding & Capital</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('accounting-banking-browse')))
+                            @if(($user && $user->can('accounting-funding-browse')))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.founder_payouts.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.accounting.founder_payouts.index') }}"><i class="fas fa-user-tie text-warning me-1"></i> Shareholders &amp; Directors</a></li>
+                            @endif
+                            @if(($user && $user->can('accounting-banking-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.banking.*') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.banking.index') }}"><i class="fas fa-university me-1 text-primary"></i> Banking & Cash</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->can('accounting-journals-browse')))
+                            @if(($user && $user->can('accounting-journals-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.journals.*') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.journals.index') }}"><i class="fas fa-book me-1 text-dark"></i> Journal Vouchers (JV)</a></li>
                             @endif
 
                             <div class="sidebar-heading px-3 pt-3 pb-2 text-uppercase fw-bold text-white-50">Financial Statements</div>
-                            @if($isAdmin || ($user && $user->can('accounting-reports-browse')))
+                            @if(($user && $user->can('accounting-reports-browse')))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.index') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.reports.index') }}"><i class="fas fa-folder-open me-1 text-primary"></i> Reports Launchpad</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['accounting-trial-balance-browse', 'accounting-reports-trial-balance'])))
+                            @if(($user && $user->canAny(['accounting-trial-balance-browse', 'accounting-reports-trial-balance'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.trial_balance') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.reports.trial_balance') }}"><i class="fas fa-balance-scale me-1 text-info"></i> Trial Balance</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['accounting-profit-loss-browse', 'accounting-reports-profit-loss'])))
+                            @if(($user && $user->canAny(['accounting-profit-loss-browse', 'accounting-reports-profit-loss'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.profit_loss') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.reports.profit_loss') }}"><i class="fas fa-chart-line me-1 text-success"></i> Profit & Loss (P&L)</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['accounting-balance-sheet-browse', 'accounting-reports-balance-sheet'])))
+                            @if(($user && $user->canAny(['accounting-balance-sheet-browse', 'accounting-reports-balance-sheet'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.balance_sheet') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.reports.balance_sheet') }}"><i class="fas fa-university me-1 text-warning"></i> Balance Sheet</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['accounting-general-ledger-browse', 'accounting-reports-general-ledger'])))
+                            @if(($user && $user->canAny(['accounting-general-ledger-browse', 'accounting-reports-general-ledger'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.general_ledger') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.reports.general_ledger') }}"><i class="fas fa-book-open me-1 text-info"></i> General Ledger</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['accounting-customer-ageing-browse', 'accounting-reports-customer-ageing'])))
+                            @if(($user && $user->can('accounting-general-ledger-browse')))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.day_book') ? 'active' : '' }}"
+                                    href="{{ route('admin.accounting.reports.day_book') }}"><i class="fas fa-calendar-alt text-primary me-1"></i> Day Book</a></li>
+                            @endif
+                            @if(($user && $user->canAny(['accounting-general-ledger-browse', 'accounting-parties-read'])))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.party_statement') ? 'active' : '' }}"
+                                    href="{{ route('admin.accounting.reports.party_statement') }}"><i class="fas fa-file-alt text-success me-1"></i> Party Statement</a></li>
+                            @endif
+                            @if(($user && $user->canAny(['accounting-profit-loss-browse', 'accounting-balance-sheet-browse'])))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.cash_flow') ? 'active' : '' }}"
+                                    href="{{ route('admin.accounting.reports.cash_flow') }}"><i class="fas fa-water text-info me-1"></i> Cash Flow</a></li>
+                            @endif
+                            @if(($user && $user->canAny(['accounting-customer-ageing-browse', 'accounting-reports-customer-ageing'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.customer_ageing') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.reports.customer_ageing') }}"><i class="fas fa-user-clock me-1 text-danger"></i> Customer Ageing</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['accounting-vendor-ageing-browse', 'accounting-reports-vendor-ageing'])))
+                            @if(($user && $user->canAny(['accounting-vendor-ageing-browse', 'accounting-reports-vendor-ageing'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.vendor_ageing') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.reports.vendor_ageing') }}"><i class="fas fa-truck-loading me-1 text-secondary"></i> Vendor Ageing</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['accounting-gst-report-browse', 'accounting-reports-gst-report'])))
+                            @if(($user && $user->canAny(['accounting-gst-report-browse', 'accounting-reports-gst-report'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.gst_report') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.reports.gst_report') }}"><i class="fas fa-receipt me-1 text-dark"></i> GST Tax Register</a></li>
                             @endif
-                            @if($isAdmin || ($user && $user->canAny(['accounting-tds-report-browse', 'accounting-reports-tds-report'])))
+                            @if(($user && $user->canAny(['accounting-tds-report-browse', 'accounting-reports-tds-report'])))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.accounting.reports.tds_report') ? 'active' : '' }}"
                                     href="{{ route('admin.accounting.reports.tds_report') }}"><i class="fas fa-percentage me-1 text-info"></i> TDS Tax Register</a></li>
                             @endif
@@ -1208,7 +1290,7 @@
 @endif
 
                 <!-- wrapped heading -->
-@if($user && method_exists($user, 'canAny') && $user->canAny(['customer-browse', 'calling-status-browse', 'calling-action-browse', 'calling-module-browse', 'calling-history-browse']))
+@if($user && method_exists($user, 'canAny') && $user->canAny(['customer-browse', 'calling-status-browse', 'calling-action-browse', 'calling-module-browse', 'calling-history-browse', 'calling-dashboard-browse', 'lead-hub-browse', 'lead-assign-browse', 'lead-activity-logs-browse', 'target-leads-browse', 'lead-quality-browse']))
 <div class="sidebar-heading px-3 pt-4 pb-2 text-uppercase fw-bold text-white-50">Students</div>
 @endif
                 <!-- wrapped standalone customer -->
@@ -1222,94 +1304,162 @@
                 </li>
 @endif
 --}}
-                <!-- wrapped standalone calling-status -->
-@if($user && method_exists($user, 'can') && $user->can('calling-status-browse'))
-<li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.students-crm.calling-statuses.*') ? 'active' : '' }}"
-                        href="{{ route('admin.students-crm.calling-statuses.index') }}">
-                        <i class="fas fa-check-circle me-2"></i> Calling Status
-                    </a>
-                </li>
-@endif
-                <!-- wrapped standalone calling-action -->
-@if($user && method_exists($user, 'can') && $user->can('calling-action-browse'))
-<li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.students-crm.calling-actions.*') ? 'active' : '' }}"
-                        href="{{ route('admin.students-crm.calling-actions.index') }}">
-                        <i class="fas fa-phone-square me-2"></i> Calling Action
-                    </a>
-                </li>
-@endif
-                <!-- wrapped standalone lead-quality -->
-@if($user && method_exists($user, 'can') && $user->can('lead-quality-browse'))
-<li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.students-crm.lead-qualities.*') ? 'active' : '' }}"
-                        href="{{ route('admin.students-crm.lead-qualities.index') }}">
-                        <i class="fas fa-star me-2"></i> Lead Quality
-                    </a>
-                </li>
-@endif
-                @if($user && method_exists($user, 'can') && $user->can('lead-assign-browse'))
-                <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.students-crm.lead-assign.*') ? 'active' : '' }}"
-                        href="{{ route('admin.students-crm.lead-assign.index') }}">
-                        <i class="fas fa-tasks me-2"></i> Lead Assign
-                    </a>
-                </li>
-                @endif
-                
-                @if($user && method_exists($user, 'can') && $user->can('lead-activity-logs-browse'))
-                <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.students-crm.lead-activity-logs.*') ? 'active' : '' }}"
-                        href="{{ route('admin.students-crm.lead-activity-logs.index') }}">
-                        <i class="fas fa-list-alt me-2"></i> Lead Activity Logs
-                    </a>
-                </li>
-                @endif
+                {{-- 29 Nov 2026 (owner): the 15 calling / lead items are grouped into 4 menus with sub-options. Same pages,
+                     same permission checks as before; a group shows when the person may open at least one of its pages. --}}
+@php
+    $ccRole = $user instanceof \App\Models\Admin ? app(\App\Support\Calling\CommandCenter::class)->role($user) : null;
+    $can = fn ($p) => $user && method_exists($user, 'can') && $user->can($p);
+    $mCalling = [
+        'dashboard' => $can('calling-dashboard-browse'),
+        'module' => $can('calling-module-browse'),
+        'history' => $can('calling-history-browse') || ($user && in_array($user->role, ['staff', 'Telle Caller'])),
+        'app' => $user && method_exists($user, 'canAny') && $user->canAny(['calling-module-browse', 'calling-dashboard-browse', 'lead-hub-browse']),
+        'notices' => (bool) $ccRole,
+    ];
+    $mLeads = [
+        'hub' => Route::has('admin.lead-hub.index') && $can('lead-hub-browse'),
+        'assign' => $can('lead-assign-browse'),
+        'logs' => $can('lead-activity-logs-browse'),
+        'access' => $user && Route::has('admin.lead-hub.access') && \App\Support\Leads\LeadAccess::isTop($user), // admin / super admin only (owner, 28 Nov 2026)
+    ];
+    $mTeam = [
+        'monitor' => in_array($ccRole, ['admin', 'teamlead'], true),
+        'targets' => $can('target-leads-browse'),
+    ];
+    $mSetup = [
+        'status' => $can('calling-status-browse'),
+        'action' => $can('calling-action-browse'),
+        'quality' => $can('lead-quality-browse'),
+    ];
+    $onCalling = request()->routeIs('admin.students-crm.calling-dashboard.*', 'admin.students-crm.calling-module.*', 'admin.students-crm.calling-history.*', 'admin.calling-app.*', 'admin.calling.notices.*', 'admin.calling.escalations.*', 'admin.calling.report.*');
+    $onLeads = request()->routeIs('admin.lead-hub.*', 'admin.students-crm.lead-assign.*', 'admin.students-crm.lead-activity-logs.*');
+    $onTeam = request()->routeIs('admin.calling.monitor', 'admin.calling.performance', 'admin.target-leads.*');
+    $onSetup = request()->routeIs('admin.students-crm.calling-statuses.*', 'admin.students-crm.calling-actions.*', 'admin.students-crm.lead-qualities.*');
+    $openCalling = $onCalling || $ccRole === 'telecaller'; // callers: their daily screens stay one click away
+@endphp
 
-                @if($user && method_exists($user, 'can') && $user->can('target-leads-browse'))
+@if(in_array(true, $mCalling, true))
                 <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.target-leads.*') ? 'active' : '' }}"
-                        href="{{ route('admin.target-leads.index') }}">
-                        <i class="fas fa-bullseye me-2"></i> Assign Admission Target
+                    <a class="nav-link d-flex justify-content-between align-items-center {{ $onCalling ? 'active' : ($openCalling ? '' : 'collapsed') }}"
+                        data-bs-toggle="collapse" href="#callingMenu" role="button" aria-expanded="{{ $openCalling ? 'true' : 'false' }}">
+                        <span><i class="fas fa-headset me-2"></i>Calling</span>
+                        <i class="fas fa-chevron-down small menu-arrow"></i>
                     </a>
+                    <div class="collapse {{ $openCalling ? 'show' : '' }}" id="callingMenu">
+                        <ul class="nav flex-column ps-3">
+                            @if($mCalling['dashboard'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.students-crm.calling-dashboard.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.students-crm.calling-dashboard.index') }}"><i class="fas fa-chart-pie me-1 text-primary"></i> Calling Dashboard</a></li>
+                            @endif
+                            @if($mCalling['module'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.students-crm.calling-module.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.students-crm.calling-module.index') }}"><i class="fas fa-search me-1 text-info"></i> Calling Module (search)</a></li>
+                            @endif
+                            @if($mCalling['history'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.students-crm.calling-history.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.students-crm.calling-history.index') }}"><i class="fas fa-history me-1 text-secondary"></i> Calling History</a></li>
+                            @endif
+                            {{-- 2 Dec 2026: escalations (threads) and the daily calls reports --}}
+                            @if(\App\Support\Calling\Escalations::ready() && $user && method_exists($user, 'canAny') && $user->canAny(['calling-module-browse', 'calling-dashboard-browse', 'customer-browse', 'lead-hub-browse']))
+                            @php $ezEscOpen = rescue(fn () => app(\App\Support\Calling\Escalations::class)->open($user)->count(), 0, false); @endphp
+                            <li><a class="nav-link sub-link d-flex align-items-center {{ request()->routeIs('admin.calling.escalations.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.calling.escalations.index') }}"><i class="fas fa-fire me-1 text-danger"></i> Escalations @if($ezEscOpen)<span class="badge rounded-pill bg-danger ms-auto">{{ $ezEscOpen }}</span>@endif</a></li>
+                            @endif
+                            @if(\App\Support\Calling\DailyCallReport::submitReady() && $user && (\App\Support\Calling\DailyCallReport::isRecipient($user) || \App\Support\Leads\LeadAccess::isTop($user)))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.calling.report.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.calling.report.show') }}"><i class="fas fa-clipboard-list me-1 text-primary"></i> Daily Calls Reports</a></li>
+                            @endif
+                            @if($mCalling['app'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.calling-app.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.calling-app.index') }}"><i class="fas fa-mobile-alt me-1 text-success"></i> Calling App</a></li>
+                            @endif
+                            @if($mCalling['notices'])
+                            @php $ccUnacked = rescue(fn () => app(\App\Support\Calling\Notices::class)->unacked($user)->count(), 0, false); @endphp
+                            <li><a class="nav-link sub-link d-flex align-items-center {{ request()->routeIs('admin.calling.notices.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.calling.notices.index') }}"><i class="fas fa-thumbtack me-1 text-warning"></i> Notice Board @if($ccUnacked)<span class="badge rounded-pill bg-danger ms-auto">{{ $ccUnacked }}</span>@endif</a></li>
+                            @endif
+                        </ul>
+                    </div>
                 </li>
-                @endif
-                {{-- calling command center: Live Monitor and Team Performance (admins, team leads), Notice Board (the calling team) --}}
-@php $ccRole = $user instanceof \App\Models\Admin ? app(\App\Support\Calling\CommandCenter::class)->role($user) : null; @endphp
-@if(in_array($ccRole, ['admin', 'teamlead'], true))
-<li class="nav-item"><a class="nav-link {{ request()->routeIs('admin.calling.monitor') ? 'active' : '' }}" href="{{ route('admin.calling.monitor') }}"><i class="fas fa-satellite-dish me-2"></i> Live Monitor</a></li>
-<li class="nav-item"><a class="nav-link {{ request()->routeIs('admin.calling.performance') ? 'active' : '' }}" href="{{ route('admin.calling.performance') }}"><i class="fas fa-chart-bar me-2"></i> Team Performance</a></li>
 @endif
-@if($ccRole)
-@php $ccUnacked = rescue(fn () => app(\App\Support\Calling\Notices::class)->unacked($user)->count(), 0, false); @endphp
-<li class="nav-item"><a class="nav-link d-flex align-items-center {{ request()->routeIs('admin.calling.notices.*') ? 'active' : '' }}" href="{{ route('admin.calling.notices.index') }}"><i class="fas fa-thumbtack me-2"></i> Notice Board @if($ccUnacked)<span class="badge rounded-pill bg-danger ms-auto">{{ $ccUnacked }}</span>@endif</a></li>
-@endif
-                <!-- wrapped standalone calling-dashboard -->
-@if($user && method_exists($user, 'can') && $user->can('calling-dashboard-browse'))
-<li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.students-crm.calling-dashboard.*') ? 'active' : '' }}"
-                        href="{{ route('admin.students-crm.calling-dashboard.index') }}">
-                        <i class="fas fa-chart-pie me-2"></i> Calling Dashboard
+
+@if(in_array(true, $mLeads, true))
+                <li class="nav-item">
+                    <a class="nav-link d-flex justify-content-between align-items-center {{ $onLeads ? 'active' : 'collapsed' }}"
+                        data-bs-toggle="collapse" href="#leadsMenu" role="button" aria-expanded="{{ $onLeads ? 'true' : 'false' }}">
+                        <span><i class="fas fa-inbox me-2"></i>Leads</span>
+                        <i class="fas fa-chevron-down small menu-arrow"></i>
                     </a>
+                    <div class="collapse {{ $onLeads ? 'show' : '' }}" id="leadsMenu">
+                        <ul class="nav flex-column ps-3">
+                            @if($mLeads['hub'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.lead-hub.index', 'admin.lead-hub.student') ? 'active' : '' }}"
+                                    href="{{ route('admin.lead-hub.index') }}"><i class="fas fa-inbox me-1 text-primary"></i> Lead Hub</a></li>
+                            @endif
+                            @if($mLeads['assign'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.students-crm.lead-assign.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.students-crm.lead-assign.index') }}"><i class="fas fa-tasks me-1 text-info"></i> Lead Assign</a></li>
+                            @endif
+                            @if($mLeads['logs'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.students-crm.lead-activity-logs.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.students-crm.lead-activity-logs.index') }}"><i class="fas fa-list-alt me-1 text-secondary"></i> Lead Activity Logs</a></li>
+                            @endif
+                            @if($mLeads['access'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.lead-hub.access') ? 'active' : '' }}"
+                                    href="{{ route('admin.lead-hub.access') }}"><i class="fas fa-user-lock me-1 text-danger"></i> Lead Access &amp; Settings</a></li>
+                            @endif
+                        </ul>
+                    </div>
                 </li>
 @endif
-                <!-- wrapped standalone calling-module -->
-@if($user && method_exists($user, 'can') && $user->can('calling-module-browse'))
-<li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.students-crm.calling-module.*') ? 'active' : '' }}"
-                        href="{{ route('admin.students-crm.calling-module.index') }}">
-                        <i class="fas fa-phone-alt me-2"></i> Calling Module
+
+@if(in_array(true, $mTeam, true))
+                <li class="nav-item">
+                    <a class="nav-link d-flex justify-content-between align-items-center {{ $onTeam ? 'active' : 'collapsed' }}"
+                        data-bs-toggle="collapse" href="#teamTargetsMenu" role="button" aria-expanded="{{ $onTeam ? 'true' : 'false' }}">
+                        <span><i class="fas fa-users me-2"></i>Team &amp; Targets</span>
+                        <i class="fas fa-chevron-down small menu-arrow"></i>
                     </a>
+                    <div class="collapse {{ $onTeam ? 'show' : '' }}" id="teamTargetsMenu">
+                        <ul class="nav flex-column ps-3">
+                            @if($mTeam['monitor'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.calling.monitor') ? 'active' : '' }}"
+                                    href="{{ route('admin.calling.monitor') }}"><i class="fas fa-satellite-dish me-1 text-success"></i> Live Monitor</a></li>
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.calling.performance') ? 'active' : '' }}"
+                                    href="{{ route('admin.calling.performance') }}"><i class="fas fa-chart-bar me-1 text-primary"></i> Team Performance</a></li>
+                            @endif
+                            @if($mTeam['targets'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.target-leads.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.target-leads.index') }}"><i class="fas fa-bullseye me-1 text-danger"></i> Assign Admission Target</a></li>
+                            @endif
+                        </ul>
+                    </div>
                 </li>
 @endif
-                <!-- wrapped standalone calling-history -->
-@if($user && method_exists($user, 'can') && ($user->can('calling-history-browse') || in_array($user->role, ['staff', 'Telle Caller'])))
-<li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.students-crm.calling-history.*') ? 'active' : '' }}"
-                        href="{{ route('admin.students-crm.calling-history.index') }}">
-                        <i class="fas fa-history me-2"></i> Calling History
+
+@if(in_array(true, $mSetup, true))
+                <li class="nav-item">
+                    <a class="nav-link d-flex justify-content-between align-items-center {{ $onSetup ? 'active' : 'collapsed' }}"
+                        data-bs-toggle="collapse" href="#callingSetupMenu" role="button" aria-expanded="{{ $onSetup ? 'true' : 'false' }}">
+                        <span><i class="fas fa-sliders-h me-2"></i>Calling Setup</span>
+                        <i class="fas fa-chevron-down small menu-arrow"></i>
                     </a>
+                    <div class="collapse {{ $onSetup ? 'show' : '' }}" id="callingSetupMenu">
+                        <ul class="nav flex-column ps-3">
+                            @if($mSetup['status'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.students-crm.calling-statuses.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.students-crm.calling-statuses.index') }}"><i class="fas fa-check-circle me-1 text-success"></i> Calling Status</a></li>
+                            @endif
+                            @if($mSetup['action'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.students-crm.calling-actions.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.students-crm.calling-actions.index') }}"><i class="fas fa-phone-square me-1 text-info"></i> Calling Action</a></li>
+                            @endif
+                            @if($mSetup['quality'])
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.students-crm.lead-qualities.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.students-crm.lead-qualities.index') }}"><i class="fas fa-star me-1 text-warning"></i> Lead Quality</a></li>
+                            @endif
+                        </ul>
+                    </div>
                 </li>
 @endif
 
@@ -1437,40 +1587,7 @@
 @endif
 
 
-                <!-- wrapped heading -->
-@if($user && method_exists($user, 'canAny') && $user->canAny(['billing-services-browse', 'billing-invoices-browse', 'billing-payments-browse', 'seo-organization-browse', 'seo-homepage-browse', 'seo-defaults-browse', 'scholarships-browse', 'settings-browse', 'commission-browse']))
-<div class="sidebar-heading px-3 text-uppercase fw-bold">Billing</div>
-@endif
-
-                
-<!-- wrapped parent #billingMenu -->
-@if($user && method_exists($user, 'canAny') && $user->canAny(['billing-clients-browse', 'billing-services-browse', 'billing-invoices-browse', 'billing-payments-browse']))
-<li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.billing.*') ? '' : 'collapsed' }}"
-                        data-bs-toggle="collapse" href="#billingMenu" role="button"
-                        aria-expanded="{{ request()->routeIs('admin.billing.*') ? 'true' : 'false' }}">
-                        <i class="fas fa-file-invoice-dollar"></i>
-                        <span>Billing Module</span>
-                        <i class="fas fa-chevron-down menu-arrow"></i>
-                    </a>
-                    <div class="collapse {{ request()->routeIs('admin.billing.*') ? 'show' : '' }}" id="billingMenu">
-                        <ul class="nav flex-column">
-                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.clients.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.billing.clients.index') }}">Clients</a></li>
-                            @if($user->can('billing-invoices-browse'))
-                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.organisations.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.billing.organisations.index') }}">Organisation Billing</a></li>
-                            @endif
-                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.services.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.billing.services.index') }}">Services</a></li>
-                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.invoices.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.billing.invoices.index') }}">Invoices</a></li>
-                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.billing.payments.*') ? 'active' : '' }}"
-                                    href="{{ route('admin.billing.payments.index') }}">Payments</a></li>
-                        </ul>
-                    </div>
-                </li>
-@endif
+                {{-- 29 Nov 2026: the separate Billing heading + "Billing Module" menu moved into Accounting & Finance --}}
 
                 <!-- wrapped heading -->
                 @if($user && method_exists($user, 'canAny') && $user->canAny(['lead-browse', 'settings-browse', 'seo-organization-browse', 'seo-homepage-browse', 'seo-defaults-browse', 'otp-security-browse']))
@@ -1507,18 +1624,18 @@
                 </li>
                 @endif
 
-                @if($user && method_exists($user, 'canAny') && $user->canAny(['seo-organization-browse', 'seo-homepage-browse', 'seo-defaults-browse']))
+                @if($user && method_exists($user, 'canAny') && $user->canAny(['seo-organization-browse', 'seo-homepage-browse', 'seo-defaults-browse', 'seo-pages-browse', 'seo-redirects-browse', 'seo-robots-browse']))
                 <!-- SEO Settings Dropdown -->
                 <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.seo_organization.*') || request()->routeIs('admin.seo_homepage.*') || request()->routeIs('admin.seo_defaults.*') ? 'active' : '' }}"
+                    <a class="nav-link {{ request()->routeIs('admin.seo_organization.*') || request()->routeIs('admin.seo_homepage.*') || request()->routeIs('admin.seo_defaults.*') || request()->routeIs('admin.seo_pages.*') || request()->routeIs('admin.seo_redirects.*') || request()->routeIs('admin.seo_robots.*') ? 'active' : '' }}"
                         data-bs-toggle="collapse" href="#seoSettingsMenu" role="button"
-                        aria-expanded="{{ request()->routeIs('admin.seo_organization.*') || request()->routeIs('admin.seo_homepage.*') || request()->routeIs('admin.seo_defaults.*') ? 'true' : 'false' }}"
+                        aria-expanded="{{ request()->routeIs('admin.seo_organization.*') || request()->routeIs('admin.seo_homepage.*') || request()->routeIs('admin.seo_defaults.*') || request()->routeIs('admin.seo_pages.*') || request()->routeIs('admin.seo_redirects.*') || request()->routeIs('admin.seo_robots.*') ? 'true' : 'false' }}"
                         aria-controls="seoSettingsMenu">
                         <i class="fas fa-search"></i> SEO
                         <i
-                            class="fas fa-chevron-down ms-auto menu-arrow {{ request()->routeIs('admin.seo_organization.*') || request()->routeIs('admin.seo_homepage.*') || request()->routeIs('admin.seo_defaults.*') ? 'rotate-180' : '' }}"></i>
+                            class="fas fa-chevron-down ms-auto menu-arrow {{ request()->routeIs('admin.seo_organization.*') || request()->routeIs('admin.seo_homepage.*') || request()->routeIs('admin.seo_defaults.*') || request()->routeIs('admin.seo_pages.*') || request()->routeIs('admin.seo_redirects.*') || request()->routeIs('admin.seo_robots.*') ? 'rotate-180' : '' }}"></i>
                     </a>
-                    <div class="collapse {{ request()->routeIs('admin.seo_organization.*') || request()->routeIs('admin.seo_homepage.*') || request()->routeIs('admin.seo_defaults.*') ? 'show' : '' }}"
+                    <div class="collapse {{ request()->routeIs('admin.seo_organization.*') || request()->routeIs('admin.seo_homepage.*') || request()->routeIs('admin.seo_defaults.*') || request()->routeIs('admin.seo_pages.*') || request()->routeIs('admin.seo_redirects.*') || request()->routeIs('admin.seo_robots.*') ? 'show' : '' }}"
                         id="seoSettingsMenu">
                         <ul class="nav flex-column sub-menu">
                             @if($user && method_exists($user, 'can') && $user->can('seo-organization-browse'))
@@ -1532,6 +1649,18 @@
                             @if($user && method_exists($user, 'can') && $user->can('seo-defaults-browse'))
                             <li><a class="nav-link sub-link {{ request()->routeIs('admin.seo_defaults.edit') ? 'active' : '' }}"
                                     href="{{ route('admin.seo_defaults.edit') }}">Global Defaults</a></li>
+                            @endif
+                            @if($user && method_exists($user, 'can') && $user->can('seo-pages-browse'))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.seo_pages.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.seo_pages.index') }}">Page SEO</a></li>
+                            @endif
+                            @if($user && method_exists($user, 'can') && $user->can('seo-redirects-browse'))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.seo_redirects.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.seo_redirects.index') }}">Redirects</a></li>
+                            @endif
+                            @if($user && method_exists($user, 'can') && $user->can('seo-robots-browse'))
+                            <li><a class="nav-link sub-link {{ request()->routeIs('admin.seo_robots.*') ? 'active' : '' }}"
+                                    href="{{ route('admin.seo_robots.edit') }}">Robots &amp; Sitemap</a></li>
                             @endif
                         </ul>
                     </div>
@@ -1615,6 +1744,7 @@
                 <h5 class="mb-0 fw-semibold">@yield('title')</h5>
             </div>
             <div class="user-info d-flex align-items-center">
+                @includeWhen(Route::has('admin.lead-hub.pulse'), 'admin.lead_hub._bell')
                 <span>Welcome, {{ $user->name ?? 'User' }}</span>
                 @if($isAdmin) <span class="badge bg-danger ms-2">Admin</span> @endif
                 @if($isExpert) <span class="badge bg-primary ms-2">Expert</span> @endif

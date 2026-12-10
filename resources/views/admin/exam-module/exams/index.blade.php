@@ -10,6 +10,7 @@
     </div>
     <div class="d-flex gap-2">
         @can('exm-attention-browse')<a href="{{ route('admin.exam-module.attention') }}" class="btn btn-outline-warning"><i class="fas fa-bell me-1"></i> Needs Attention</a>@endcan
+        @can('exm-watcher-manage')<a href="{{ route('admin.exam-module.watcher') }}" class="btn btn-outline-primary"><i class="fas fa-satellite-dish me-1"></i> Site Watcher</a>@endcan
         {{-- Conducting bodies are organisations of type "Exam Conducting Body" now (Organisations page), so no separate list here. --}}
         <a href="{{ route('admin.organisations.index', ['organisation_type_id' => \App\Models\Organisation::TYPE_EXAM_CONDUCTING_BODY]) }}" class="btn btn-light border">Conducting Bodies</a>
         @can('exm-event-types-manage')<a href="{{ route('admin.exam-module.event-types.index') }}" class="btn btn-light border">Event Types</a>@endcan

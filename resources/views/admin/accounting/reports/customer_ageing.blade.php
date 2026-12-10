@@ -52,9 +52,19 @@
                         @forelse($report['parties'] as $p)
                             <tr>
                                 <td>
-                                    <a href="{{ route('admin.accounting.parties.show', $p['party_id']) }}" class="fw-bold text-dark text-decoration-none">
-                                        {{ $p['party_name'] }}
-                                    </a>
+                                    @if(!empty($p['party_id']))
+                                        <a href="{{ route('admin.accounting.parties.show', $p['party_id']) }}" class="fw-bold text-dark text-decoration-none">
+                                            {{ $p['party_name'] }}
+                                        </a>
+                                    @else
+                                        {{-- 29 Nov 2026: invoices from the Billing module --}}
+                                        <span class="fw-bold">{{ $p['party_name'] }}</span> <span class="badge bg-info-subtle text-info">Billing</span>
+                                        <div class="small">
+                                            @foreach($p['invoices'] ?? [] as $bi)
+                                                @if($bi['url'])<a href="{{ $bi['url'] }}" class="me-2">{{ $bi['number'] }}</a>@else<span class="me-2">{{ $bi['number'] }}</span>@endif
+                                            @endforeach
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="text-end text-muted">{{ $p['current'] > 0 ? '₹' . number_format($p['current'], 2) : '—' }}</td>
                                 <td class="text-end {{ $p['age_1_30'] > 0 ? 'fw-bold text-warning' : 'text-muted' }}">{{ $p['age_1_30'] > 0 ? '₹' . number_format($p['age_1_30'], 2) : '—' }}</td>

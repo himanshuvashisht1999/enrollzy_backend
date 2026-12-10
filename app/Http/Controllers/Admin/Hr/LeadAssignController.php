@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Hr;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Support\Leads\LeadAccess;
 use App\Models\CustomerCategory;
 use App\Models\CallingStatus;
 use App\Models\Admin;
@@ -20,6 +21,19 @@ class LeadAssignController extends Controller
             || ($user->is_admin ?? false)
             || (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())
             || (method_exists($user, 'hasRole') && ($user->hasRole('superadmin') || $user->hasRole('admin')));
+    }
+
+    /**
+     * 28 Nov 2026 (Lead Hub): only students of the chosen lead pool (default "Existing students", i.e. what this page always showed),
+     * and only pools the signed-in user has (App\Support\Leads\LeadAccess). Website sign-ups no longer mix into the fresh leads.
+     */
+    private function applyPool($query, Request $request, $user): void
+    {
+        if (!LeadAccess::ready()) return;
+        $poolId = (int) ($request->lead_pool_id ?: LeadAccess::existingId());
+        $allowed = LeadAccess::allowedPoolIds($user);
+        if ($allowed !== null && !in_array($poolId, $allowed, true)) $poolId = 0; // not theirs: nothing
+        LeadAccess::wherePools($query, [$poolId]);
     }
 
     private function getAssignableStaffs($user)
@@ -120,7 +134,7 @@ class LeadAssignController extends Controller
         return view('admin.students_crm.lead_assign.index', compact(
             'categories', 'statuses', 'staffs', 'assignmentsSummary', 
             'totalLeads', 'totalAssigned', 'totalPending', 'staffStats', 'isTopLevel'
-        ));
+        ) + ['leadPools' => LeadAccess::poolsFor($user), 'existingPoolId' => LeadAccess::existingId()]);
     }
 
     public function store(Request $request)
@@ -144,8 +158,19 @@ class LeadAssignController extends Controller
             return redirect()->back()->with('error', 'You do not have permission to assign leads to the selected staff member based on Role Assignment Rules.');
         }
 
+        // 28 Nov 2026 (Lead Hub): leads of a pool go only to staff who have that pool (Lead Hub > Lead access)
+        if (LeadAccess::ready()) {
+            $poolId = (int) ($request->lead_pool_id ?: LeadAccess::existingId());
+            $targetPools = LeadAccess::allowedPoolIds(\App\Models\Admin::find($request->staff_id));
+            if ($targetPools !== null && !in_array($poolId, $targetPools, true)) {
+                return redirect()->back()->with('error', (\App\Models\Admin::find($request->staff_id)->name ?? 'This staff member') . ' has no access to "'
+                    . LeadAccess::poolName($poolId) . '" leads. Give access in Lead Hub > Lead access first.');
+            }
+        }
+
         return DB::transaction(function() use ($request, $user, $isTopLevel) {
             $query = Customer::query();
+            $this->applyPool($query, $request, $user);
 
             if ($request->filled('category_id')) {
                 $query->where('category_id', $request->category_id);
@@ -293,6 +318,7 @@ class LeadAssignController extends Controller
         $isTopLevel = $this->isTopLevelUser($user);
         
         $query = Customer::query();
+        $this->applyPool($query, $request, $user);
 
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);

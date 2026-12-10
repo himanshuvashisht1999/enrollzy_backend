@@ -24,5 +24,8 @@ class SeoDefault extends Model
         'default_country',
         'separator',
         'title_format',
+        // 26 Nov 2026: titles / descriptions longer than this are shortened on the website (0 = off)
+        'title_max_length',
+        'description_max_length',
     ];
 }

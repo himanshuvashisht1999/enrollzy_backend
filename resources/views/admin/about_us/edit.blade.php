@@ -186,6 +186,28 @@
                             </div>
 
                             <hr>
+                            {{-- shown on the About Us page under "Recognition and data sources"; a number shows only when filled (10 Nov 2026) --}}
+                            <h5 class="fw-bold mb-4">Registration Numbers</h5>
+                            <div class="row mb-4">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">Company CIN</label>
+                                    <input type="text" name="company_cin" class="form-control" maxlength="40" value="{{ $page->company_cin }}">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">DPIIT Certificate No.</label>
+                                    <input type="text" name="dpiit_number" class="form-control" maxlength="40" value="{{ $page->dpiit_number }}">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">GSTIN</label>
+                                    <input type="text" name="gstin" class="form-control" maxlength="40" value="{{ $page->gstin }}">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">Udyam Registration No.</label>
+                                    <input type="text" name="udyam_number" class="form-control" maxlength="40" value="{{ $page->udyam_number }}">
+                                </div>
+                            </div>
+
+                            <hr>
                             <h5 class="fw-bold mb-4">CTA Section</h5>
                             <div class="row mb-4">
                                 <div class="col-md-12 mb-3">

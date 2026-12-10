@@ -128,13 +128,14 @@
                     <tbody>
                         @foreach($data as $item)
                         <tr>
-                            <td><b>{{ $item->name }}</b>@include('admin.calling._star', ['id' => $item->id])<br><small class="text-muted">{{ $item->phone }}</small></td>
+                            @php $ezPhone = \App\Support\CallingApp\CallingApp::laptopHidesNumbers(auth()->user()) ? substr((string) $item->phone, 0, 2) . 'XXXXX' . substr((string) $item->phone, -3) : $item->phone; @endphp
+                            <td><b>{{ $item->name }}</b>@include('admin.calling._star', ['id' => $item->id])<br><small class="text-muted">{{ $ezPhone }}</small></td>
                             <td>{{ $item->category->name ?? '<span class="text-muted small">No Category</span>' }}</td>
                             <td class="text-center">
                                 <button type="button" class="btn btn-sm btn-soft-primary open-calling-modal" 
                                     data-id="{{ $item->id }}" 
                                     data-name="{{ $item->name }}" 
-                                    data-phone="{{ $item->phone }}" 
+                                    data-phone="{{ $ezPhone }}" 
                                     data-category="{{ $item->category_id ?? '' }}">
                                     <i class="fas fa-phone-alt"></i> Update Status
                                 </button>
@@ -367,6 +368,8 @@
         </div>
     </div>
 </div>
+{{-- 29 Nov 2026: Ring on my phone (Enrollzy Calling App) --}}
+@include('admin.calling_app._ring')
 @endsection
 
 @push('js')
@@ -413,12 +416,26 @@
                 CKEDITOR.instances['message-editor'].updateElement();
             }
 
+            // 4 Dec 2026: one save at a time (a second click or Enter while saving sent the same update again; 14 Oct)
+            let form = this, btn = $(form).find('button[type=submit]');
+            if (form.dataset.saving === '1') return;
+            form.dataset.saving = '1';
+            let origHtml = btn.html();
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
+
             $.ajax({
                 url: "{{ route('admin.students-crm.calling-module.store') }}",
                 type: "POST",
                 data: new FormData(this),
                 processData: false,
                 contentType: false,
+                complete: function() {
+                    form.dataset.saving = '0';
+                    btn.prop('disabled', false).html(origHtml);
+                },
+                error: function() {
+                    Swal.fire('Error', 'Something went wrong while saving. Please check the list before saving again.', 'error');
+                },
                 success: function(res) {
                     if(res.status == 1) {
                         $('#callModal').modal('hide');
@@ -514,7 +531,7 @@
                 $('#call_date').prop('required', true);
             } else {
                 $('#date-field').hide();
-                $('#call_date').prop('required', false);
+                $('#call_date').prop('required', false).val(''); // 4 Dec 2026: no hidden date for a status without one
             }
 
             if(commentRequire === 'yes') {

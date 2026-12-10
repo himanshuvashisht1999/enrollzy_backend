@@ -3,9 +3,15 @@
 @section('title', 'Moderate Community Replies')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h3 class="fw-bold">Community Answers / Replies</h3>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="fw-bold mb-0">Community Answers / Replies</h3>
 </div>
+{{-- Answers from the website arrive as Pending; approving one shows it and emails the asker (when they have an email). --}}
+<ul class="nav nav-pills mb-3 gap-1">
+    @foreach(["" => "All", "pending" => "Waiting for review", "approved" => "Approved", "rejected" => "Rejected"] as $key => $label)
+        <li class="nav-item"><a class="nav-link {{ (string) request("status") === (string) $key ? "active" : "" }}" href="{{ route("admin.community-replies.index", array_filter(["status" => $key, "search" => request("search")])) }}">{{ $label }} <span class="badge {{ $key === "pending" && ($counts["pending"] ?? 0) ? "bg-warning text-dark" : "bg-light text-dark" }} ms-1">{{ $key === "" ? $counts->sum() : ($counts[$key] ?? 0) }}</span></a></li>
+    @endforeach
+</ul>
 
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
@@ -45,7 +51,9 @@
                     @forelse($replies as $reply)
                     <tr>
                         <td class="ps-4">
-                            <span class="d-block">{{ Str::limit($reply->content, 80) }}</span>
+                            <span class="d-block" title="{{ $reply->content }}">{{ Str::limit($reply->content, 160) }}</span>
+                            <small class="text-muted">{{ $reply->created_at?->format("d M Y, h:i A") }}@if($reply->edited_at) · edited by the author @endif</small>
+                            @if($reports[$reply->id] ?? 0)<a href="{{ route("admin.community-reports.index") }}" class="badge bg-danger text-decoration-none ms-1"><i class="fas fa-flag"></i> {{ $reports[$reply->id] }} {{ Str::plural("report", $reports[$reply->id]) }}</a>@endif
                             @if($reply->image)
                                 <a href="{{ env('APP_ENV') == 'local' ? 'http://127.0.0.1:8000' : 'https://enrollzy.com' }}/{{ ltrim($reply->image, '/') }}" target="_blank" class="text-primary small mt-1 d-inline-block">View Image</a>
                             @endif
@@ -59,7 +67,7 @@
                                 <span class="text-muted">Deleted Question</span>
                             @endif
                         </td>
-                        <td>{{ $reply->user->name ?? 'Deleted User' }}</td>
+                        <td>@if($reply->admin_id)<span class="badge bg-primary">Enrollzy</span>@else{{ $reply->user->name ?? ($reply->user->mobile ?? 'Deleted user') }}@endif</td>
                         <td>
                             @if($reply->status == 'approved')
                                 <span class="badge bg-success">Approved</span>
@@ -75,7 +83,13 @@
                                 <span class="badge bg-secondary">Disabled</span>
                             @endif
                         </td>
-                        <td class="text-end pe-4">
+                        <td class="text-end pe-4 text-nowrap">
+                            @if($reply->status !== "approved")
+                                <form action="{{ route("admin.community-replies.moderate", $reply->id) }}" method="POST" class="d-inline">@csrf @method("PATCH")<input type="hidden" name="status" value="approved"><button type="submit" class="btn btn-sm btn-success me-1" title="Approve: show on the website"><i class="fas fa-check"></i></button></form>
+                            @endif
+                            @if($reply->status === "pending")
+                                <form action="{{ route("admin.community-replies.moderate", $reply->id) }}" method="POST" class="d-inline">@csrf @method("PATCH")<input type="hidden" name="status" value="rejected"><button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Reject"><i class="fas fa-ban"></i></button></form>
+                            @endif
                             <form action="{{ route('admin.community-replies.toggle-active', $reply->id) }}" method="POST" class="d-inline" title="Toggle Enable/Disable">
                                 @csrf
                                 @method('PATCH')

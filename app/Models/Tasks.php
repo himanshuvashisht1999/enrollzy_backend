@@ -192,7 +192,7 @@ class Tasks extends Model
             'closed' => '<span class="badge bg-dark">Closed</span>',
             'on_hold' => '<span class="badge bg-warning text-dark">On Hold</span>',
         ];
-        return $badges[$status] ?? '<span class="badge bg-secondary">' . ucfirst($status) . '</span>';
+        return $badges[$status] ?? '<span class="badge bg-secondary">' . e(ucfirst($status)) . '</span>';
     }
 
     public function getPriorityBadge()
@@ -205,7 +205,7 @@ class Tasks extends Model
             'urgent' => '<span class="badge bg-soft-danger text-danger border border-danger">Urgent</span>',
             'critical' => '<span class="badge bg-danger text-white">Critical</span>',
         ];
-        return $badges[$priority] ?? '<span class="badge bg-secondary">' . ucfirst($priority) . '</span>';
+        return $badges[$priority] ?? '<span class="badge bg-secondary">' . e(ucfirst($priority)) . '</span>';
     }
 
     public function getAssignerNameAttribute()

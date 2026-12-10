@@ -28,8 +28,19 @@
         <div class="col-md-6">
             <label class="form-label d-block">Expertise</label>
             {{-- the managed list (Experts > Expertise areas), plus any hidden area this expert still has --}}
-            @foreach(collect(\App\Models\ExpertiseArea::names())->merge($expert?->expertise_areas ?? [])->unique()->values() as $i => $o)
-                <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="expertise_areas[]" id="ea{{ $i }}" value="{{ $o }}" @checked($has('expertise_areas', $o))><label class="form-check-label" for="ea{{ $i }}">{{ $o }}</label></div>
+            {{-- 25 Nov 2026: ONE main area (radio) and its sub-categories (stored as "Main › Sub"); sub-categories of other areas are dropped on save --}}
+            <div class="form-text mb-1">One main area; tick its options below it.</div>
+            @php
+                $eaSep = \App\Models\ExpertiseArea::SEP;
+                $eaHas = collect($expert?->expertise_areas ?? []);
+                $eaSubs = \App\Models\ExpertiseArea::subNames();
+                foreach ($eaHas->filter(fn ($x) => str_contains((string) $x, $eaSep)) as $x) { [$p, $s] = explode($eaSep, $x, 2); $eaSubs[$p] = array_values(array_unique(array_merge($eaSubs[$p] ?? [], [$s]))); }
+            @endphp
+            @foreach(collect(\App\Models\ExpertiseArea::names())->merge($eaHas->reject(fn ($x) => str_contains((string) $x, $eaSep)))->unique()->values() as $i => $o)
+                <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="expertise_areas[]" id="ea{{ $i }}" value="{{ $o }}" @checked($has('expertise_areas', $o))><label class="form-check-label" for="ea{{ $i }}">{{ $o }}</label></div>
+                @if(!empty($eaSubs[$o]))
+                    <div class="small ms-4 mb-1">@foreach($eaSubs[$o] as $j => $s)<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="expertise_areas[]" id="ea{{ $i }}_{{ $j }}" value="{{ $o . $eaSep . $s }}" @checked($has('expertise_areas', $o . $eaSep . $s))><label class="form-check-label text-muted" for="ea{{ $i }}_{{ $j }}">{{ $s }}</label></div>@endforeach</div>
+                @endif
             @endforeach
         </div>
         <div class="col-md-6">

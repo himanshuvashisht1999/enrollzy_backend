@@ -79,6 +79,19 @@
                 @endforeach
                 </tbody></table>
             @endif
+
+            {{-- 25 Nov 2026: practice, approach, ethics and contribution answers: for the review only, not copied to the profile --}}
+            @php $review = \App\Support\Experts\Applications::reviewOf($app); @endphp
+            @if($review)
+                <h6 class="fw-bold mt-4 mb-2">Practice &amp; screening answers <span class="text-muted fw-normal small">(for the review only, not shown on the profile)</span></h6>
+                <table class="table table-sm mb-0"><tbody>
+                @foreach(\App\Support\Experts\Applications::REVIEW_KEYS as $k => $label)
+                    @continue(!isset($review[$k]) || $review[$k] === [] || $review[$k] === '')
+                    <tr @if(str_starts_with($k, 'ethics_')) class="table-warning" @endif><th class="text-muted fw-normal" style="width:38%">{{ $label }}</th>
+                        <td><span style="white-space:pre-line">{{ is_array($review[$k]) ? implode(', ', $review[$k]) : $review[$k] }}</span></td></tr>
+                @endforeach
+                </tbody></table>
+            @endif
         </div></div>
 
         {{-- documents --}}
@@ -152,6 +165,18 @@
                 <textarea name="message" rows="2" maxlength="3000" class="form-control form-control-sm mb-2" placeholder="Welcome message (optional)"></textarea>
                 <button class="btn btn-sm btn-success" data-confirm="Approve {{ $app->name }}? This creates their expert profile (Private until you make it Public) and opens the expert dashboard for them."><i class="fas fa-check me-1"></i> Approve</button>
                 <div class="small text-muted mt-1">If an expert already has this mobile number, that profile is linked instead of making a new one.</div>
+            </form>
+        </div></div>
+        @elseif($app->status === 'approved' && !$app->expert)
+        {{-- 3 Dec 2026 (owner): approved, but the expert profile was deleted later --}}
+        <div class="card border-0 shadow-sm rounded-4 mb-4 border-start border-danger border-4"><div class="card-body">
+            <h6 class="fw-bold mb-2 text-danger">Expert profile missing</h6>
+            <p class="small mb-2">This application is approved, but its expert profile{{ $app->expert_id ? ' (#' . $app->expert_id . ')' : '' }} no longer exists (it was deleted). {{ $app->name }} sees "Approved" on the website but cannot open the expert dashboard, set open times or see payouts.</p>
+            <form action="{{ route('expert-applications.remake-profile', $app) }}" method="POST">
+                @csrf
+                <select name="expert_category_id" class="form-select form-select-sm mb-2" required><option value="">Expert category</option>@foreach($categories as $id => $n)<option value="{{ $id }}">{{ $n }}</option>@endforeach</select>
+                <button class="btn btn-sm btn-danger" data-confirm="Make the expert profile for {{ $app->name }} again from this application? It is Private until you make it Public."><i class="fas fa-redo me-1"></i> Make the expert profile again</button>
+                <div class="small text-muted mt-1">Uses this application's details, photo and documents, exactly like approval. The application stays Approved.</div>
             </form>
         </div></div>
         @elseif($app->status === 'rejected')

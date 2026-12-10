@@ -394,6 +394,10 @@
                                                     {{ $exam->name }}
                                                 </option>
                                             @endforeach
+                                            {{-- names saved before the Exam Module list stay selectable, so saving never drops them --}}
+                                            @foreach(array_diff((array) $campus->exams_prepared_for, $exams->pluck('name')->all()) as $savedName)
+                                                <option value="{{ $savedName }}" selected>{{ $savedName }}</option>
+                                            @endforeach
                                         </select>
                                     </div>
                                     @endif

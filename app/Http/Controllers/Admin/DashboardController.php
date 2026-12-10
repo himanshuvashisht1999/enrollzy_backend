@@ -24,9 +24,14 @@ class DashboardController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
-        // the calling team (admins, team leads, telecallers) get their role's command-center home; ?view=classic keeps this one
-        if ($user instanceof Admin && $request->query('view') !== 'classic' && app(\App\Support\Calling\CommandCenter::class)->role($user)) {
-            return app(\App\Http\Controllers\Admin\Calling\CommandCenterController::class)->home($request);
+        if ($user instanceof Admin && $request->query('view') !== 'classic') {
+            $ccRole = app(\App\Support\Calling\CommandCenter::class)->role($user);
+            // telecallers and calling team leads keep their command-center home (unchanged); admins reach theirs with ?view=calling
+            if (in_array($ccRole, ['telecaller', 'teamlead'], true) || ($ccRole && $request->query('view') === 'calling')) {
+                return app(\App\Http\Controllers\Admin\Calling\CommandCenterController::class)->home($request);
+            }
+            // 28 Nov 2026: everyone else gets the dashboard of their role (admin: business overview), App\Support\Dashboard\RoleDashboard
+            return $this->roleDashboard($user);
         }
         $orgId = $user->organization_id;
 
@@ -63,5 +68,14 @@ class DashboardController extends Controller
             ->get();
 
         return view('admin.dashboard', compact('stats', 'attendance', 'breaks', 'pendingTasks'));
+    }
+
+    /** Dashboard per role (28 Nov 2026): widgets by role and permissions, plus the attendance punch card. ?view=classic shows the old page. */
+    private function roleDashboard(Admin $user)
+    {
+        $d = (new \App\Support\Dashboard\RoleDashboard($user))->build();
+        $attendance = Attendance::where('staff_id', $user->id)->where('date', date('Y-m-d'))->whereNull('check_out')->first();
+        $breaks = $attendance ? Breaks::where('attendance_id', $attendance->id)->whereNull('end')->first() : null;
+        return view('admin.dashboard.role', compact('d', 'attendance', 'breaks'));
     }
 }

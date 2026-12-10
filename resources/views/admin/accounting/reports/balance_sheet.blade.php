@@ -12,25 +12,10 @@
             <h3 class="fw-bold mb-1"><i class="fas fa-university text-warning me-2"></i>Balance Sheet Statement</h3>
             <p class="text-muted small mb-0">As of: {{ \Carbon\Carbon::parse($asOfDate)->format('d F Y') }}</p>
         </div>
-        <button class="btn btn-outline-dark btn-sm" onclick="window.print()">
-            <i class="fas fa-print me-1"></i> Print Balance Sheet
-        </button>
     </div>
 
     <!-- Date Filter -->
-    <div class="card border-0 shadow-sm rounded-3 mb-4">
-        <div class="card-body">
-            <form method="GET" action="{{ route('admin.accounting.reports.balance_sheet') }}" class="row g-3 align-items-end">
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold">Statement As Of Date</label>
-                    <input type="date" name="as_of_date" class="form-control" value="{{ $asOfDate }}">
-                </div>
-                <div class="col-md-6">
-                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-filter me-1"></i> Update Balance Sheet</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    @include('admin.accounting.reports._period', ['route' => 'admin.accounting.reports.balance_sheet', 'asOfDate' => $asOfDate])
 
     <!-- Balance Sheet Equation Check Banner -->
     <div class="alert {{ $report['is_balanced'] ? 'alert-success' : 'alert-danger' }} d-flex justify-content-between align-items-center mb-4">
@@ -56,7 +41,7 @@
                             @forelse($report['asset_rows'] as $a)
                                 <tr>
                                     <td style="width: 20%;" class="font-monospace text-muted">{{ $a['account']->account_code }}</td>
-                                    <td>{{ $a['account']->name }}</td>
+                                    <td><a href="{{ route('admin.accounting.reports.general_ledger', ['account_id' => $a['account']->id, 'from_date' => \App\Support\Accounting\AccountingSettings::fyStart($asOfDate), 'to_date' => $asOfDate]) }}" class="text-decoration-none text-dark">{{ $a['account']->name }}</a></td>
                                     <td class="text-end fw-bold" style="width: 30%;">₹{{ number_format($a['amount'], 2) }}</td>
                                 </tr>
                             @empty
@@ -88,7 +73,7 @@
                             @forelse($report['liability_rows'] as $l)
                                 <tr>
                                     <td style="width: 20%;" class="font-monospace text-muted">{{ $l['account']->account_code }}</td>
-                                    <td>{{ $l['account']->name }}</td>
+                                    <td><a href="{{ route('admin.accounting.reports.general_ledger', ['account_id' => $l['account']->id, 'from_date' => \App\Support\Accounting\AccountingSettings::fyStart($asOfDate), 'to_date' => $asOfDate]) }}" class="text-decoration-none text-dark">{{ $l['account']->name }}</a></td>
                                     <td class="text-end fw-bold" style="width: 30%;">₹{{ number_format($l['amount'], 2) }}</td>
                                 </tr>
                             @empty
@@ -110,16 +95,20 @@
                             @foreach($report['equity_rows'] as $eq)
                                 <tr>
                                     <td style="width: 20%;" class="font-monospace text-muted">{{ $eq['account']->account_code }}</td>
-                                    <td>{{ $eq['account']->name }}</td>
+                                    <td><a href="{{ route('admin.accounting.reports.general_ledger', ['account_id' => $eq['account']->id, 'from_date' => \App\Support\Accounting\AccountingSettings::fyStart($asOfDate), 'to_date' => $asOfDate]) }}" class="text-decoration-none text-dark">{{ $eq['account']->name }}</a></td>
                                     <td class="text-end fw-bold" style="width: 30%;">₹{{ number_format($eq['amount'], 2) }}</td>
                                 </tr>
                             @endforeach
+                            {{-- 28 Nov 2026: profit split at 1 April of the year (no closing entries needed) --}}
                             <tr>
-                                <td class="font-monospace text-muted">3310</td>
-                                <td>Cumulative Net Profit / (Loss) to Date</td>
-                                <td class="text-end fw-bold {{ $report['cumulative_net_profit'] >= 0 ? 'text-success' : 'text-danger' }}">
-                                    ₹{{ number_format($report['cumulative_net_profit'], 2) }}
-                                </td>
+                                <td class="font-monospace text-muted">P&amp;L</td>
+                                <td>Profit / (loss) of earlier years</td>
+                                <td class="text-end fw-bold {{ $report['profit_earlier_years'] >= 0 ? 'text-success' : 'text-danger' }}">₹{{ number_format($report['profit_earlier_years'], 2) }}</td>
+                            </tr>
+                            <tr>
+                                <td class="font-monospace text-muted">P&amp;L</td>
+                                <td><a href="{{ route('admin.accounting.reports.profit_loss', ['from_date' => $report['fy_start'], 'to_date' => $asOfDate]) }}" class="text-decoration-none text-dark">Profit / (loss) this year (from {{ \Carbon\Carbon::parse($report['fy_start'])->format('d M Y') }})</a></td>
+                                <td class="text-end fw-bold {{ $report['profit_this_year'] >= 0 ? 'text-success' : 'text-danger' }}">₹{{ number_format($report['profit_this_year'], 2) }}</td>
                             </tr>
                             <tr class="fw-bold border-top">
                                 <td colspan="2">Total Equity:</td>

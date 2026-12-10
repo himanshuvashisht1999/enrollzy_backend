@@ -17,7 +17,7 @@ class Docs
 
     public static function root(): string
     {
-        return storage_path('app/private/expert-docs');
+        return storage_path('app/.private/expert-docs'); // 3 Dec 2026: same hidden folder as the local disk
     }
 
     /** save an upload under $folder ("applications/12", "experts/7") with a random name; returns the stored path */

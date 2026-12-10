@@ -22,6 +22,11 @@
                     </button>
                 </form>
             @endif
+            @include('admin.accounting.partials._cancel_delete', [
+                'deleteUrl' => in_array($funding->status, ['draft', 'received'], true) ? route('admin.accounting.funding.destroy', $funding->id) : null,
+                'cancelUrl' => $funding->status === 'posted' ? route('admin.accounting.funding.cancel', $funding->id) : null,
+                'cancelLabel' => 'Cancel Funding',
+            ])
         </div>
     </div>
 

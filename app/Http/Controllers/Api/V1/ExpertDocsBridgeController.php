@@ -24,7 +24,7 @@ class ExpertDocsBridgeController extends Controller
     {
         $folder = (string) $request->query('p');
         abort_unless(Bridge::valid('POST', $folder, $request->query('e'), $request->query('s')), 404);
-        abort_unless(preg_match('#^(applications|experts)/\d+$#', $folder), 422);
+        abort_unless(preg_match('#^(applications|experts|claims|changes)/\d+$#', $folder), 422);
         // the website has checked the file; check its content again here
         $request->validate(['file' => 'required|file|mimes:' . Docs::MIMES . '|max:' . Docs::MAX_KB]);
         return response()->json(['path' => Docs::store($request->file('file'), $folder)]);

@@ -85,6 +85,8 @@
                         <td>
                             <div class="text-dark">{{ $expert->years_of_experience_total ?? $expert->exp }} Years</div>
                             <span class="badge {{ $expert->status == 'Active' ? 'bg-success' : 'bg-secondary' }} rounded-pill" style="font-size: 0.7rem;">{{ $expert->status }}</span>
+                            @php $onSite = strtolower((string) $expert->status) === 'active' && $expert->profile_visibility !== 'Private'; @endphp
+                            <span class="badge {{ $onSite ? 'bg-info-subtle text-info border border-info-subtle' : 'bg-warning-subtle text-warning border border-warning-subtle' }} rounded-pill" style="font-size: 0.7rem;" title="Profile: {{ $expert->profile_visibility ?: 'Public' }}">{{ $onSite ? 'On website' : 'Not on website' }}</span>
                             @if($expert->is_featured)
                                 <span class="badge bg-primary rounded-pill" style="font-size: 0.7rem;"><i class="fas fa-star me-1"></i>Featured</span>
                             @else
@@ -110,11 +112,13 @@
                                     <li><a class="dropdown-item" href="{{ route('experts.documents', $expert->id) }}"><i class="fas fa-file-alt me-2 text-success"></i> Documents</a></li>
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
-                                        <form action="{{ route('experts.destroy', $expert->id) }}" method="POST" class="d-inline">
+                                        {{-- 3 Dec 2026 (owner): experts are never deleted; publish / unpublish on the website instead --}}
+                                        @php $isPrivate = $expert->profile_visibility === 'Private'; @endphp
+                                        <form action="{{ route('experts.visibility', $expert->id) }}" method="POST" class="d-inline">
                                             @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="dropdown-item text-danger" onclick="return confirm('Remove this expert?')">
-                                                <i class="fas fa-trash me-2"></i> Delete
+                                            <input type="hidden" name="to" value="{{ $isPrivate ? 'public' : 'private' }}">
+                                            <button type="submit" class="dropdown-item {{ $isPrivate ? 'text-success' : 'text-warning' }}" onclick="return confirm({{ $isPrivate ? json_encode('Publish ' . $expert->name . ' on the website?') : json_encode('Unpublish ' . $expert->name . '? Students will not see the profile; their expert dashboard keeps working.') }})">
+                                                <i class="fas {{ $isPrivate ? 'fa-eye' : 'fa-eye-slash' }} me-2"></i> {{ $isPrivate ? 'Publish on website' : 'Unpublish' }}
                                             </button>
                                         </form>
                                     </li>

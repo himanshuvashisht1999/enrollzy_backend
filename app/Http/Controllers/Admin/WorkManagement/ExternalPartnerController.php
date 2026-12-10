@@ -7,6 +7,7 @@ use App\Models\ExternalOrganization;
 use App\Models\ExternalContact;
 use App\Models\ExternalTeam;
 use App\Models\ExternalTeamMember;
+use App\Support\WorkManagement\WorkAccess;
 use Illuminate\Http\Request;
 use Yajra\DataTables\DataTables;
 use Illuminate\Support\Facades\Validator;
@@ -34,13 +35,13 @@ class ExternalPartnerController extends Controller
                 ->addIndexColumn()
                 ->addColumn('name_type', function ($row) {
                     return '<div class="d-flex flex-column">' .
-                           '<a href="' . route('admin.work_management.partners.show', encrypt($row->id)) . '" class="fw-bold text-dark text-decoration-none">' . $row->name . '</a>' .
-                           '<small class="text-muted">' . $row->organization_type . ' &bull; ' . ($row->contact_person ?? 'No primary contact') . '</small>' .
+                           '<a href="' . route('admin.work_management.partners.show', encrypt($row->id)) . '" class="fw-bold text-dark text-decoration-none">' . e($row->name) . '</a>' .
+                           '<small class="text-muted">' . e($row->organization_type) . ' &bull; ' . e($row->contact_person ?? 'No primary contact') . '</small>' .
                            '</div>';
                 })
                 ->addColumn('contact_info', function ($row) {
-                    $email = $row->email ? '<small class="d-block text-muted"><i class="fas fa-envelope me-1"></i>' . $row->email . '</small>' : '';
-                    $phone = $row->phone ? '<small class="d-block text-muted"><i class="fas fa-phone me-1"></i>' . $row->phone . '</small>' : '';
+                    $email = $row->email ? '<small class="d-block text-muted"><i class="fas fa-envelope me-1"></i>' . e($row->email) . '</small>' : '';
+                    $phone = $row->phone ? '<small class="d-block text-muted"><i class="fas fa-phone me-1"></i>' . e($row->phone) . '</small>' : '';
                     return $email . $phone;
                 })
                 ->addColumn('contacts_count', function ($row) {
@@ -89,7 +90,7 @@ class ExternalPartnerController extends Controller
         }
 
         try {
-            $data = $request->all();
+            $data = $request->only(WorkAccess::PARTNER_FIELDS);
             $data['organization_id'] = auth()->user()->organization_id ?? null;
             $org = ExternalOrganization::create($data);
 
@@ -140,7 +141,7 @@ class ExternalPartnerController extends Controller
         }
 
         try {
-            $partner->update($request->except(['_token', '_method']));
+            $partner->update($request->only(WorkAccess::PARTNER_FIELDS));
             return redirect()->route('admin.work_management.partners.show', encrypt($partner->id))->with('success', 'External Partner updated successfully');
         } catch (Exception $e) {
             return redirect()->back()->with('error', 'Error: ' . $e->getMessage())->withInput();

@@ -12,29 +12,9 @@
             <h3 class="fw-bold mb-1"><i class="fas fa-chart-line text-success me-2"></i>Profit & Loss Statement (Income Statement)</h3>
             <p class="text-muted small mb-0">Period: {{ \Carbon\Carbon::parse($fromDate)->format('d M Y') }} to {{ \Carbon\Carbon::parse($toDate)->format('d M Y') }}</p>
         </div>
-        <button class="btn btn-outline-dark btn-sm" onclick="window.print()">
-            <i class="fas fa-print me-1"></i> Print P&L
-        </button>
     </div>
 
-    <!-- Date Filter -->
-    <div class="card border-0 shadow-sm rounded-3 mb-4">
-        <div class="card-body">
-            <form method="GET" action="{{ route('admin.accounting.reports.profit_loss') }}" class="row g-3 align-items-end">
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold">From Date</label>
-                    <input type="date" name="from_date" class="form-control" value="{{ $fromDate }}">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold">To Date</label>
-                    <input type="date" name="to_date" class="form-control" value="{{ $toDate }}">
-                </div>
-                <div class="col-md-4">
-                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-filter me-1"></i> Update Statement</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    @include('admin.accounting.reports._period', ['route' => 'admin.accounting.reports.profit_loss'])
 
     <!-- P&L Statement Document -->
     <div class="card border-0 shadow-sm rounded-3 mb-4">
@@ -46,7 +26,7 @@
                     @forelse($report['revenue_rows'] as $r)
                         <tr>
                             <td style="width: 15%;" class="font-monospace text-muted">{{ $r['account']->account_code }}</td>
-                            <td>{{ $r['account']->name }}</td>
+                            <td><a href="{{ route('admin.accounting.reports.general_ledger', ['account_id' => $r['account']->id, 'from_date' => $fromDate, 'to_date' => $toDate]) }}" class="text-decoration-none text-dark">{{ $r['account']->name }}</a></td>
                             <td class="text-end fw-bold" style="width: 25%;">₹{{ number_format($r['amount'], 2) }}</td>
                         </tr>
                     @empty
@@ -68,7 +48,7 @@
                     @forelse($report['expense_rows'] as $e)
                         <tr>
                             <td style="width: 15%;" class="font-monospace text-muted">{{ $e['account']->account_code }}</td>
-                            <td>{{ $e['account']->name }}</td>
+                            <td><a href="{{ route('admin.accounting.reports.general_ledger', ['account_id' => $e['account']->id, 'from_date' => $fromDate, 'to_date' => $toDate]) }}" class="text-decoration-none text-dark">{{ $e['account']->name }}</a></td>
                             <td class="text-end fw-bold" style="width: 25%;">₹{{ number_format($e['amount'], 2) }}</td>
                         </tr>
                     @empty
@@ -99,7 +79,7 @@
                         @foreach($report['tax_rows'] as $t)
                             <tr>
                                 <td style="width: 15%;" class="font-monospace text-muted">{{ $t['account']->account_code }}</td>
-                                <td>{{ $t['account']->name }}</td>
+                                <td><a href="{{ route('admin.accounting.reports.general_ledger', ['account_id' => $t['account']->id, 'from_date' => $fromDate, 'to_date' => $toDate]) }}" class="text-decoration-none text-dark">{{ $t['account']->name }}</a></td>
                                 <td class="text-end fw-bold" style="width: 25%;">₹{{ number_format($t['amount'], 2) }}</td>
                             </tr>
                         @endforeach

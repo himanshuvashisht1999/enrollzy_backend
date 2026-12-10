@@ -22,24 +22,33 @@
 <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
         <form method="GET" action="{{ route('admin.billing.organisations.index') }}" class="row g-3">
-            <div class="col-md-6">
+            <div class="col-md-4">
                 <label class="form-label small fw-bold text-muted">Search</label>
                 <div class="input-group">
                     <span class="input-group-text bg-light border-end-0"><i class="fas fa-search text-muted"></i></span>
                     <input type="text" name="search" class="form-control border-start-0" placeholder="Search by organisation, legal name or GSTIN..." value="{{ $search }}">
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
+                <label class="form-label small fw-bold text-muted">Organisation type</label>
+                <select name="type" class="form-select">
+                    <option value="">All types</option>
+                    @foreach($types as $t)
+                        <option value="{{ $t->id }}" {{ $type === $t->id ? 'selected' : '' }}>{{ $t->title }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-3">
                 <label class="form-label small fw-bold text-muted">Billing details</label>
                 <select name="setup" class="form-select">
-                    <option value="">All ({{ $counts['all'] }})</option>
-                    <option value="done" {{ $setup === 'done' ? 'selected' : '' }}>Set up ({{ $counts['done'] }})</option>
-                    <option value="missing" {{ $setup === 'missing' ? 'selected' : '' }}>Missing ({{ $counts['all'] - $counts['done'] }})</option>
+                    <option value="">Any</option>
+                    <option value="done" {{ $setup === 'done' ? 'selected' : '' }}>Set up</option>
+                    <option value="missing" {{ $setup === 'missing' ? 'selected' : '' }}>Missing</option>
                 </select>
             </div>
             <div class="col-md-2 d-flex align-items-end gap-2">
-                <button type="submit" class="btn btn-primary flex-grow-1"><i class="fas fa-filter me-1"></i> Filter</button>
-                @if($search !== '' || $setup)
+                <button type="submit" class="btn btn-primary flex-grow-1"><i class="fas fa-search me-1"></i> Search</button>
+                @if($searched)
                     <a href="{{ route('admin.billing.organisations.index') }}" class="btn btn-outline-secondary" title="Reset Filters"><i class="fas fa-undo"></i></a>
                 @endif
             </div>
@@ -65,9 +74,7 @@
                     <tr>
                         <td class="ps-4">
                             <a href="{{ route('admin.billing.organisations.edit', $x->org->id) }}" class="fw-bold text-dark text-decoration-none">{{ $x->org->name }}</a>
-                            @if($x->own && $x->own->city)
-                                <div class="small text-muted">{{ implode(', ', array_filter([$x->own->city, $x->own->state])) }}</div>
-                            @endif
+                            <div class="small text-muted">{{ implode(' · ', array_filter([$typeNames[$x->org->organisation_type_id] ?? null, $x->own ? implode(', ', array_filter([$x->own->city, $x->own->state])) : null])) }}</div>
                         </td>
                         <td>{!! $x->own && $x->own->legal_name ? e($x->own->legal_name) : '<span class="text-muted small">—</span>' !!}</td>
                         <td>
@@ -100,8 +107,14 @@
                     @empty
                     <tr>
                         <td colspan="5" class="text-center py-5 text-muted">
-                            <i class="fas fa-university fa-3x mb-3 text-secondary opacity-50 d-block"></i>
-                            <h6 class="text-muted">No organisations found</h6>
+                            @if($searched)
+                                <i class="fas fa-university fa-3x mb-3 text-secondary opacity-50 d-block"></i>
+                                <h6 class="text-muted">No organisations found</h6>
+                            @else
+                                <i class="fas fa-search fa-3x mb-3 text-secondary opacity-50 d-block"></i>
+                                <h6 class="text-muted mb-1">Search for an organisation</h6>
+                                <div class="small">Type a name, legal name or GSTIN, or pick an organisation type or billing status above.</div>
+                            @endif
                         </td>
                     </tr>
                     @endforelse

@@ -14,7 +14,14 @@
 @section('content')
 @include('admin.calling._styles')
 <div class="cc">
+    {{-- 10 Dec 2026: the staff dashboards this team lead may open --}}
+    @include('admin.dashboard._tabs', ['tabs' => rescue(fn () => (new \App\Support\Dashboard\StaffDashboards(auth()->user()))->tabs(), [], false), 'tab' => 'overview'])
     @include('admin.calling._top', ['title' => 'My Dashboard', 'sub' => 'Team target, attendance, approvals and notices'])
+    {{-- 2 Dec 2026: daily calls reports (submitted in the CRM; shown to the report accounts) --}}
+    @if(\App\Support\Calling\DailyCallReport::submitReady() && \App\Support\Calling\DailyCallReport::isRecipient(auth()->user()))
+        <div class="card mb14"><div class="hd"><h3>📊 Daily calls reports · today</h3></div><div class="bd">@include('admin.calling._report_inbox', ['inbox' => \App\Support\Calling\DailyCallReport::inbox(\Carbon\Carbon::today()), 'compact' => true])</div></div>
+    @endif
+    @if(\App\Support\Calling\DailyCallReport::submitReady())<div class="mb14">@include('admin.calling._report_submit')</div>@endif
 
     @include('admin.calling._target', ['label' => 'Team target', 'compact' => true, 'team' => true])
 
@@ -66,10 +73,10 @@
 
     <div class="grid g2 mb14">
         <div class="card" id="escalations">
-            <div class="hd"><h3>🚨 Escalations</h3><span class="muted sm">{{ $escalations->count() }} open</span><div class="grow"></div><span class="xs muted">Call from your phone, then submit a comment</span></div>
+            <div class="hd"><h3>🚨 Escalations</h3><span class="muted sm">{{ $escalations->count() }} open</span><div class="grow"></div><a class="xs" href="{{ route('admin.calling.escalations.index') }}">All escalations &amp; history →</a></div>
             <div class="bd">
                 @forelse($escalations as $e)
-                    @php $p = $cc->person((int) $e->raised_by); $age = \Carbon\Carbon::parse($e->created_at); $num = $e->phone ?: $e->mobile; @endphp
+                    @php $p = $cc->person((int) $e->raised_by); $age = \Carbon\Carbon::parse($e->created_at); $num = $e->phone ?: $e->mobile; $numHidden = \App\Support\CallingApp\CallingApp::laptopHidesNumbers(auth()->user()); @endphp
                     <div style="padding:9px 0;border-bottom:1px solid var(--line)">
                         <div class="row sp">
                             <div class="row" style="flex-wrap:nowrap">@include('admin.calling._av', ['p' => $p, 'size' => 'sm'])
@@ -77,7 +84,10 @@
                             <div class="row">
                                 <span class="pill {{ $age->lt(now()->subDay()) ? 'st-bad' : 'st-warn' }}">{{ $age->lt(now()->subDay()) ? 'Over a day' : 'Today' }}</span>
                                 {{-- calls are dialled by hand: the eye shows the lead's number --}}
-                                @if($num)
+                                @if($num && $numHidden)
+                                    {{-- 2 Dec 2026: no full number on the laptop: ring from the phone --}}
+                                    <span class="sm" style="font-weight:600;letter-spacing:.5px" title="Use Ring on my phone">{{ \App\Support\CallingApp\CallingApp::mask($num) }}</span>
+                                @elseif($num)
                                     <span class="esc-num sm" data-num="{{ $num }}" style="font-weight:600;letter-spacing:.5px">••••••{{ substr($num, -2) }}</span>
                                     <button type="button" class="btn sm esc-eye" title="Show number" aria-label="Show number"><i class="fas fa-eye"></i></button>
                                 @else
@@ -86,12 +96,14 @@
                             </div>
                         </div>
                         <div class="sm" style="margin:6px 0 0 36px;white-space:pre-wrap">{{ $e->reason }}</div>
-                        <details style="margin:6px 0 0 36px"><summary class="sm" style="cursor:pointer;color:var(--pri)">Submit comment</summary>
-                            <form method="POST" action="{{ route('admin.calling.escalations.resolve', $e->id) }}" class="row" style="margin-top:6px">@csrf
-                                <input type="text" name="resolution" class="form-control form-control-sm" style="flex:1;min-width:180px" maxlength="500" placeholder="What was discussed with the lead" required>
-                                <button class="btn sm ok">Submit</button>
+                        {{-- 2 Dec 2026: a comment goes into the escalation's thread (both see it); closing is a separate, manual step --}}
+                        <details style="margin:6px 0 0 36px"><summary class="sm" style="cursor:pointer;color:var(--pri)">Add comment</summary>
+                            <form method="POST" action="{{ route('admin.calling.escalations.comment', $e->id) }}" class="row" style="margin-top:6px">@csrf
+                                <input type="text" name="body" class="form-control form-control-sm" style="flex:1;min-width:180px" maxlength="1000" placeholder="Write a comment (the caller sees it)" required>
+                                <button class="btn sm ok">Send</button>
                             </form>
                         </details>
+                        <div style="margin:6px 0 0 36px"><a class="sm" href="{{ route('admin.calling.escalations.show', $e->id) }}">Open conversation{{ isset($e->id) && \App\Support\Calling\Escalations::ready() ? ' (' . \Illuminate\Support\Facades\DB::table('lead_escalation_messages')->where('escalation_id', $e->id)->count() . ' comments)' : '' }} · update status · close →</a></div>
                     </div>
                 @empty
                     <div class="empty">No escalations waiting. Your team can escalate a lead from the call form.</div>
@@ -106,7 +118,8 @@
                 <tr><td><b>{{ $i->lead ?: 'Lead #' . $i->customer_id }}</b></td>
                     <td><div class="row" style="flex-wrap:nowrap">@include('admin.calling._av', ['p' => $o, 'size' => 'sm']){{ $o['first'] }}</div></td>
                     <td class="sm muted">{{ \Carbon\Carbon::parse($i->created_at)->diffForHumans() }} by {{ $cc->person((int) $i->marked_by)['first'] }}</td>
-                    <td class="n"><a class="btn sm" href="{{ route('admin.students-crm.calling-dashboard.index', ['filter_name' => $i->customer_id, 'staff_id' => 'all']) }}">📞 Call</a></td></tr>
+                    <td class="n" style="white-space:nowrap"><button type="button" class="btn sm ez-view-status" data-id="{{ $i->customer_id }}" data-name="{{ $i->lead }}">View status</button>
+                        <a class="btn sm" href="{{ route('admin.students-crm.calling-dashboard.index', ['filter_name' => $i->customer_id, 'staff_id' => 'all', 'start_date' => now()->subDays(89)->toDateString(), 'end_date' => now()->toDateString()]) }}">📞 Call</a></td></tr>
             @empty
                 <tr><td colspan="4"><div class="empty">No important leads in your team</div></td></tr>
             @endforelse
@@ -142,4 +155,5 @@ document.querySelectorAll('#escalations .esc-eye').forEach(function (b) {
 });
 </script>
 @include('admin.calling._scripts', ['refresh' => true])
+@include('admin.calling._lead_history_modal')
 @endsection

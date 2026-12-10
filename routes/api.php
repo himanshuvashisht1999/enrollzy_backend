@@ -13,6 +13,22 @@ use Illuminate\Support\Facades\Route;
 | email / phone only for "follow" and alerts.
 */
 Route::prefix('v1')->name('api.v1.')->group(function () {
+    // 29 Nov 2026: Enrollzy Calling App (Android). Pairing by a 6-digit code from CRM > Calling App; then a device token.
+    Route::prefix('calling-app')->name('calling-app.')->controller(\App\Http\Controllers\Api\V1\CallingAppController::class)->group(function () {
+        Route::post('pair', 'pair')->name('pair')->middleware('throttle:10,1');
+        Route::middleware([\App\Http\Middleware\CallingDeviceAuth::class, 'throttle:1200,1'])->group(function () {
+            Route::post('heartbeat', 'heartbeat')->name('heartbeat');
+            Route::post('calls', 'calls')->name('calls');
+            Route::post('recording', 'recording')->name('recording');
+            Route::post('lookup', 'lookup')->name('lookup');
+            Route::post('dial', 'dial')->name('dial');
+            Route::post('requests/{id}/result', 'requestResult')->name('request-result')->whereNumber('id');
+            // 1 Dec 2026: attendance from the app (office check: App\Support\Attendance\OfficeCheck)
+            Route::post('attendance/status', [\App\Http\Controllers\Api\V1\AttendanceAppController::class, 'status'])->name('attendance.status');
+            Route::post('attendance/punch', [\App\Http\Controllers\Api\V1\AttendanceAppController::class, 'punch'])->name('attendance.punch')->middleware('throttle:30,1');
+            Route::post('attendance/office-setup', [\App\Http\Controllers\Api\V1\AttendanceAppController::class, 'officeSetup'])->name('attendance.office-setup')->middleware('throttle:10,1');
+        });
+    });
     // ---- Reads: cacheable ----
     Route::middleware(['throttle:cns-public', 'cache.headers:public;max_age=60;etag'])->group(function () {
         Route::get('masters', [CounsellingApiController::class, 'masters'])->name('masters');
@@ -35,6 +51,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('expert-docs', 'store')->name('expert-docs.store');
         Route::delete('expert-docs', 'destroy')->name('expert-docs.destroy');
     });
+
+    // ---- 5 Dec 2026: website chatbot answers (signed requests from the website only; App\Support\Chat\ChatBot) ----
+    Route::middleware('throttle:240,1,chat-bridge')->post('chat', [\App\Http\Controllers\Api\V1\ChatBridgeController::class, 'answer'])->name('chat.answer');
 
     // ---- Follow and alerts: never cached ----
     Route::middleware('throttle:cns-follow')->post('follow', [FollowApiController::class, 'follow'])->name('follow');

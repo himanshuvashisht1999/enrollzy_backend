@@ -151,7 +151,7 @@ class Project extends Model
             'on_hold' => '<span class="badge bg-secondary">On Hold</span>',
             'completed' => '<span class="badge bg-primary">Completed</span>',
         ];
-        return $badges[$status] ?? '<span class="badge bg-light text-dark border">' . ucfirst(str_replace('_', ' ', $status)) . '</span>';
+        return $badges[$status] ?? '<span class="badge bg-light text-dark border">' . e(ucfirst(str_replace('_', ' ', $status))) . '</span>';
     }
 
     public function getProgressProgressBar()

@@ -23,8 +23,13 @@ class ExpensePostingService
      */
     public function submitExpense(Expense $expense): Expense
     {
+        // 24 Nov 2026: only a draft (or a rejected claim being sent again) can be submitted
+        if (!in_array($expense->status, ['draft', 'rejected'], true)) {
+            throw new Exception("Expense {$expense->expense_number} is already '{$expense->status}', so it can't be submitted again.");
+        }
         $adminId = Auth::guard('admin')->id() ?? 1;
         $expense->update([
+            'rejection_reason' => null,
             'status' => 'submitted',
             'submitted_by' => $adminId,
             'submitted_at' => now(),
@@ -38,6 +43,10 @@ class ExpensePostingService
      */
     public function approveExpense(Expense $expense): Expense
     {
+        // only a submitted claim can be approved (a paid one can never go back to "approved" and be paid twice)
+        if ($expense->status !== 'submitted') {
+            throw new Exception("Only submitted expenses can be approved. {$expense->expense_number} is '{$expense->status}'.");
+        }
         $adminId = Auth::guard('admin')->id() ?? 1;
         $expense->update([
             'status' => 'approved',
@@ -53,6 +62,9 @@ class ExpensePostingService
      */
     public function rejectExpense(Expense $expense, string $reason): Expense
     {
+        if (!in_array($expense->status, ['submitted', 'approved'], true)) {
+            throw new Exception("Only submitted or approved (unpaid) expenses can be rejected. {$expense->expense_number} is '{$expense->status}'.");
+        }
         $adminId = Auth::guard('admin')->id() ?? 1;
         $expense->update([
             'status' => 'rejected',
@@ -70,13 +82,16 @@ class ExpensePostingService
     public function postExpense(Expense $expense): Expense
     {
         return DB::transaction(function () use ($expense) {
-            if ($expense->status === 'posted' || $expense->status === 'paid') {
-                throw new Exception("Expense {$expense->expense_number} is already posted.");
+            // lock the row: two clicks on "Pay" must not pay twice
+            $fresh = Expense::whereKey($expense->id)->lockForUpdate()->firstOrFail();
+            if ($fresh->status === 'posted' || $fresh->status === 'paid' || $fresh->transaction_id) {
+                throw new Exception("Expense {$fresh->expense_number} is already paid.");
             }
-
-            if (!in_array($expense->status, ['approved', 'submitted', 'draft'])) {
-                throw new Exception("Expense {$expense->expense_number} cannot be posted from current status '{$expense->status}'.");
+            // 24 Nov 2026: only an approved claim is paid (no skipping approval)
+            if ($fresh->status !== 'approved') {
+                throw new Exception("Expense {$fresh->expense_number} has to be approved before it is paid (it is '{$fresh->status}').");
             }
+            $expense->setRawAttributes($fresh->getAttributes(), true);
 
             $adminId = Auth::guard('admin')->id() ?? 1;
 
@@ -85,6 +100,12 @@ class ExpensePostingService
             if (!$bankAccount) {
                 // Fallback to primary cash/bank account
                 $bankAccount = BankAccount::where('is_active', true)->firstOrFail();
+            }
+            if (!$bankAccount->is_active) {
+                throw new Exception("Bank account {$bankAccount->account_name} is inactive. Pick an active account to pay from.");
+            }
+            if ($expense->category_account_id && optional(ChartOfAccount::find($expense->category_account_id))->account_type !== 'expense') {
+                throw new Exception('The expense category must be an expense account.');
             }
 
             $defaultExpenseAccount = ChartOfAccount::where('account_code', '5300')->first()
@@ -107,7 +128,7 @@ class ExpensePostingService
                     if ($amt > 0) {
                         $lines[] = [
                             'account_id' => $accId,
-                            'party_id' => $expense->party_id,
+                            'party_id' => null, // paid straight away: no amount owed, so no party balance (24 Nov 2026)
                             'debit' => round($amt, 2),
                             'credit' => 0.00,
                             'description' => $expense->title,
@@ -119,7 +140,7 @@ class ExpensePostingService
                 $expAccId = $expense->category_account_id ?? $defaultExpenseAccount->id;
                 $lines[] = [
                     'account_id' => $expAccId,
-                    'party_id' => $expense->party_id,
+                    'party_id' => null, // paid straight away: no amount owed, so no party balance (24 Nov 2026)
                     'debit' => (float) $expense->subtotal,
                     'credit' => 0.00,
                     'description' => $expense->title,
@@ -127,14 +148,21 @@ class ExpensePostingService
                 ];
             }
 
+            // 24 Nov 2026 (Phase 3): GST can only be claimed when paid to a GST-registered supplier (party with a GSTIN);
+            // otherwise it is part of the cost
+            $claimInputGst = $expense->party_id && trim((string) optional($expense->party)->gstin) !== '';
+            if ($expense->tax_amount > 0 && !$claimInputGst && $lines) {
+                $lines[0]['debit'] = round((float) $lines[0]['debit'] + (float) $expense->tax_amount, 2);
+            }
+
             // 2. DEBIT: GST Input Credit if tax is applicable
-            if ($expense->tax_amount > 0) {
+            if ($expense->tax_amount > 0 && $claimInputGst) {
                 $gstInputAccount = ChartOfAccount::where('account_code', '1150')->first()
                     ?? ChartOfAccount::where('name', 'like', '%Input%')->firstOrFail();
 
                 $lines[] = [
                     'account_id' => $gstInputAccount->id,
-                    'party_id' => $expense->party_id,
+                    'party_id' => null, // paid straight away: no amount owed, so no party balance (24 Nov 2026)
                     'debit' => (float) $expense->tax_amount,
                     'credit' => 0.00,
                     'description' => "GST Input Credit on Expense {$expense->expense_number}",
@@ -145,7 +173,7 @@ class ExpensePostingService
             // 3. CREDIT: Bank Account or Cash (Assets: Credit decreases bank balance)
             $lines[] = [
                 'account_id' => $bankAccount->ledger_account_id,
-                'party_id' => $expense->party_id,
+                'party_id' => null, // paid straight away: no amount owed, so no party balance (24 Nov 2026)
                 'debit' => 0.00,
                 'credit' => (float) $expense->total_amount,
                 'description' => "Expense payment for {$expense->title} via {$bankAccount->account_name}",

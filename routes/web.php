@@ -26,7 +26,6 @@ use App\Http\Controllers\Admin\CommunityCategoryController;
 use App\Http\Controllers\Admin\CommunityQuestionController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Admin\ContactUsDetailController;
-use App\Http\Controllers\Admin\ExamStageDataController;
 use App\Http\Controllers\Admin\Hr\WhatsappTemplateController;
 use App\Http\Controllers\Admin\Hr\LeadSourceController;
 use App\Http\Controllers\Admin\Hr\ClientController;
@@ -48,6 +47,19 @@ use App\Http\Controllers\Admin\Hr\CustomerSessionController;
 use App\Http\Controllers\Admin\ScholarshipController;
 
 // ✅ Root Redirect
+// 27 Nov 2026: images renamed (their old file names said "ChatGPT Image ..."): the old addresses send to the new files (301)
+foreach ([
+    'images/alumni/1779962092_ChatGPT Image May 28, 2026, 03_24_19 PM.png' => 'images/alumni/1779962092_alumni-neha.png',
+    'images/alumni/1779961537_ChatGPT Image May 28, 2026, 03_14_47 PM.png' => 'images/alumni/1779961537_alumni-devika.png',
+    'images/alumni/1779961029_ChatGPT Image May 28, 2026, 03_06_37 PM.png' => 'images/alumni/1779961029_alumni-priyanka.png',
+    'images/alumni/1779961801_ChatGPT Image May 28, 2026, 03_19_36 PM.png' => 'images/alumni/1779961801_alumni-sohan-singh.png',
+    'images/alumni/1779961259_ChatGPT Image May 28, 2026, 03_09_46 PM.png' => 'images/alumni/1779961259_alumni-tohsif.png',
+    'staff_images/1786433785-chatgptimagemay27,2026,02_43_24pm.png' => 'staff_images/1786433785-vinay-jeet-singh.png',
+    'staff_images/1779956331-chatgptimagemay27,2026,06_37_42pm.png' => 'staff_images/1779956331-manpreet-kaur.png',
+] as $oldImage => $newImage) {
+    Route::get($oldImage, fn () => redirect('/' . $newImage, 301));
+}
+
 Route::get('/', function () {
     if (Auth::guard('admin')->check() || (Auth::guard('web')->check() && Auth::guard('web')->user()?->is_admin)) {
         return redirect()->route('admin.dashboard');
@@ -64,14 +76,19 @@ Route::get('/card/{slug}/vcard', [\App\Http\Controllers\PublicDigitalCardControl
 Route::get('/card/{slug}', [\App\Http\Controllers\PublicDigitalCardController::class, 'show'])->name('digital-cards.show');
 Route::get('/api/card/{slug}', [\App\Http\Controllers\PublicDigitalCardController::class, 'apiShow'])->name('digital-cards.api');
 
+// 5 Dec 2026: listing emails: the unsubscribe link in every email (public, signed; App\Http\Controllers\Admin\ListingInviteController)
+Route::match(['get', 'post'], '/listing-email/unsubscribe', [\App\Http\Controllers\Admin\ListingInviteController::class, 'unsubscribe'])->name('listing-invites.unsubscribe')->middleware('throttle:30,1');
+
 // ✅ Admin Auth Routes
 Route::get('/admin/login', [AuthController::class, 'showAdminLoginForm'])->name('login');
 Route::post('/admin/login', [AuthController::class, 'adminLogin']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // ✅ Admin Routes
-Route::middleware(['auth:admin,web', 'admin'])->group(function () {
+Route::middleware(['auth:admin,web', 'admin', \App\Http\Middleware\CrmAccess::class])->group(function () { // 29 Nov 2026: CrmAccess = permission check for pages that had none
     Route::get('/admin/dashboard', [DashboardController::class, 'index'])->name('admin.dashboard');
+    // 10 Dec 2026: staff dashboards by department (access checked in the controller, by role / permission)
+    Route::get('/admin/dashboard/staff/{tab}', [\App\Http\Controllers\Admin\StaffDashboardController::class, 'show'])->whereIn('tab', ['telecalling', 'work', 'hr'])->name('admin.dashboard.staff');
 
     // Calling command center: Live Monitor and Team Performance (admin, team lead), the monitor's rules (admin),
     // and the Notice Board (everyone in the calling team; admins and team leads post)
@@ -89,6 +106,19 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
         $lf = \App\Http\Controllers\Admin\Calling\LeadFlagController::class;
         Route::get('lead-flags/{customer}', [$lf, 'show'])->name('lead-flags')->whereNumber('customer');
         Route::post('escalations/{escalation}/resolve', [$lf, 'resolve'])->name('escalations.resolve')->whereNumber('escalation');
+        // 2 Dec 2026: escalations as threads (open / history, comment, close by hand); the Calling App posts here too
+        $es = \App\Http\Controllers\Admin\Calling\EscalationController::class;
+        Route::get('escalations', [$es, 'index'])->name('escalations.index');
+        Route::get('escalations/{escalation}', [$es, 'show'])->name('escalations.show')->whereNumber('escalation');
+        Route::post('escalations/{escalation}/comment', [$es, 'comment'])->name('escalations.comment')->whereNumber('escalation')->middleware('throttle:60,1');
+        Route::post('escalations/{escalation}/close', [$es, 'close'])->name('escalations.close')->whereNumber('escalation');
+        // 3 Dec 2026: attachments (private, checked per escalation) and the notification bell
+        Route::get('escalations/{escalation}/file/{message}', [$es, 'file'])->name('escalations.file')->whereNumber(['escalation', 'message']);
+        Route::get('escalations-pulse', [$es, 'pulse'])->name('escalations.pulse')->middleware('throttle:120,1');
+        Route::post('escalations/{escalation}/forward', [$es, 'forward'])->name('escalations.forward')->whereNumber('escalation')->middleware('throttle:30,1'); // 3 Dec: escalate further
+        // 2 Dec 2026: daily calls report in the CRM: callers submit (one click), the report accounts see them (no e-mail)
+        Route::get('report', [\App\Http\Controllers\Admin\Calling\CallReportController::class, 'show'])->name('report.show');
+        Route::post('report/submit', [\App\Http\Controllers\Admin\Calling\CallReportController::class, 'submit'])->name('report.submit')->middleware('throttle:20,1');
     });
 
     // Graduate survey responses (website /survey/graduates): list, filters, CSV, one response with follow-up status
@@ -138,6 +168,7 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
         'destroy' => 'experts.destroy',
     ]);
     Route::post('/admin/experts/{expert}/commission', [ExpertController::class, 'updateCommission'])->name('experts.commission.update');
+    Route::post('/admin/experts/{expert}/visibility', [ExpertController::class, 'visibility'])->name('experts.visibility'); // 3 Dec: publish / unpublish (experts are never deleted)
     // Becoming an expert: applications from the website, documents, the expertise list
     Route::middleware('can:experts-browse')->group(function () {
         Route::get('/admin/expert-applications', [\App\Http\Controllers\Admin\ExpertApplicationController::class, 'index'])->name('expert-applications.index');
@@ -146,6 +177,7 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
         Route::post('/admin/expert-applications/{application}/status', [\App\Http\Controllers\Admin\ExpertApplicationController::class, 'status'])->name('expert-applications.status')->whereNumber('application');
         Route::post('/admin/expert-applications/{application}/note', [\App\Http\Controllers\Admin\ExpertApplicationController::class, 'note'])->name('expert-applications.note')->whereNumber('application');
         Route::post('/admin/expert-applications/{application}/approve', [\App\Http\Controllers\Admin\ExpertApplicationController::class, 'approve'])->name('expert-applications.approve')->whereNumber('application');
+        Route::post('/admin/expert-applications/{application}/remake-profile', [\App\Http\Controllers\Admin\ExpertApplicationController::class, 'remakeProfile'])->name('expert-applications.remake-profile')->whereNumber('application'); // 3 Dec
         Route::post('/admin/expert-applications/{application}/allow-reapply', [\App\Http\Controllers\Admin\ExpertApplicationController::class, 'allowReapply'])->name('expert-applications.allow-reapply')->whereNumber('application');
         Route::get('/admin/expert-applications/{application}/photo', [\App\Http\Controllers\Admin\ExpertApplicationController::class, 'photo'])->name('expert-applications.photo')->whereNumber('application');
         Route::get('/admin/experts/{expert}/documents', [\App\Http\Controllers\Admin\ExpertDocumentController::class, 'index'])->name('experts.documents');
@@ -241,6 +273,8 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
     Route::get('/admin/ai-organisations/cascading-options', [\App\Http\Controllers\Admin\AiOrganisationImportController::class, 'cascadingOptions'])->name('admin.ai-organisations.cascading-options');
     Route::post('/admin/ai-organisations/preview-prompt', [\App\Http\Controllers\Admin\AiOrganisationImportController::class, 'previewPrompt'])->name('admin.ai-organisations.preview-prompt');
     Route::post('/admin/ai-organisations/extract', [\App\Http\Controllers\Admin\AiOrganisationImportController::class, 'extract'])->name('admin.ai-organisations.extract');
+    // the result of a long extraction running in the background (Cloudflare stops waiting after 100 seconds)
+    Route::get('/admin/ai-organisations/extract-status/{job}', [\App\Http\Controllers\Admin\AiOrganisationImportController::class, 'extractStatus'])->where('job', '[A-Za-z0-9]{40}')->name('admin.ai-organisations.extract-status');
     Route::post('/admin/ai-organisations/store', [\App\Http\Controllers\Admin\AiOrganisationImportController::class, 'store'])->name('admin.ai-organisations.store');
 
     // AI-Powered Organisation Bot Update (Review & Approval Diff)
@@ -255,6 +289,88 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
     Route::get('/admin/organisation-fields/audit', [\App\Http\Controllers\Admin\OrganisationFieldConfigController::class, 'audit'])->name('admin.organisation-fields.audit');
     Route::post('/admin/organisation-fields/rescan', [\App\Http\Controllers\Admin\OrganisationFieldConfigController::class, 'rescan'])->name('admin.organisation-fields.rescan');
     Route::post('/admin/organisation-fields/{typeId}/reset', [\App\Http\Controllers\Admin\OrganisationFieldConfigController::class, 'reset'])->name('admin.organisation-fields.reset');
+
+    // Claim your institution: claims from enrollzy.com and owners' change requests (App\Support\Listings\Approvals)
+    Route::middleware('can:organisations-edit')->controller(\App\Http\Controllers\Admin\ListingClaimController::class)->group(function () {
+        Route::get('/admin/listing-claims', 'index')->name('listing-claims.index');
+        Route::get('/admin/listing-claims/{claim}', 'show')->name('listing-claims.show')->whereNumber('claim');
+        Route::post('/admin/listing-claims/{claim}/approve', 'approve')->name('listing-claims.approve')->whereNumber('claim');
+        Route::post('/admin/listing-claims/{claim}/reject', 'reject')->name('listing-claims.reject')->whereNumber('claim');
+        Route::post('/admin/listing-claims/{claim}/revoke', 'revoke')->name('listing-claims.revoke')->whereNumber('claim');
+        Route::get('/admin/listing-claims/{claim}/document', 'document')->name('listing-claims.document')->whereNumber('claim');
+        Route::get('/admin/listing-changes', 'changes')->name('listing-changes.index');
+        Route::get('/admin/listing-changes/{change}', 'change')->name('listing-changes.show')->whereNumber('change');
+        Route::post('/admin/listing-changes/{change}/apply', 'applyChange')->name('listing-changes.apply')->whereNumber('change');
+        Route::post('/admin/listing-changes/{change}/reject', 'rejectChange')->name('listing-changes.reject')->whereNumber('change');
+        Route::get('/admin/listing-changes/{change}/file/{n}', 'changeFile')->name('listing-changes.file')->whereNumber(['change', 'n']);
+        Route::get('/admin/listing-changes/{change}/image/{key}', 'changeImage')->name('listing-changes.image')->whereNumber('change')->where('key', 'logo|cover|p\d+');
+        Route::post('/admin/listing-claims/{claim}/leads-access', 'leadsAccess')->name('listing-claims.leads-access')->whereNumber('claim');
+        Route::get('/admin/listing-replies', 'replies')->name('listing-replies.index');
+        Route::post('/admin/listing-replies/{reply}/approve', 'approveReply')->name('listing-replies.approve')->whereNumber('reply');
+        Route::post('/admin/listing-replies/{reply}/reject', 'rejectReply')->name('listing-replies.reject')->whereNumber('reply');
+    });
+
+    // 5 Dec 2026 (owner): listing emails "your listing is on Enrollzy, check it, claim it to edit" + AI helper (Organisations > Listing Emails)
+    Route::middleware('can:organisations-edit')->controller(\App\Http\Controllers\Admin\ListingInviteController::class)->group(function () {
+        Route::get('/admin/listing-invites', 'index')->name('listing-invites.index');
+        Route::get('/admin/listing-invites/compose', 'compose')->name('listing-invites.compose');
+        Route::post('/admin/listing-invites/preview', 'preview')->name('listing-invites.preview');
+        Route::post('/admin/listing-invites/check', 'check')->name('listing-invites.check');
+        Route::post('/admin/listing-invites/send', 'send')->name('listing-invites.send')->middleware('throttle:30,1');
+        Route::post('/admin/listing-invites/personalise', 'personalise')->name('listing-invites.personalise')->middleware('throttle:20,1');
+        Route::post('/admin/listing-invites/find-emails', 'findEmails')->name('listing-invites.find-emails')->middleware('throttle:20,1');
+        Route::post('/admin/listing-invites/save-email', 'saveEmail')->name('listing-invites.save-email');
+        Route::get('/admin/listing-invites/templates', 'templates')->name('listing-invites.templates');
+        Route::post('/admin/listing-invites/templates', 'saveTemplate')->name('listing-invites.templates.save');
+    });
+
+    // 4 Dec 2026 (owner): MOUs / agreements with universities and institutions, official use only (files on the private disk).
+    // Permissions "Agreements & MOUs": admin + super admin always; other staff only when a role is given them.
+    Route::controller(\App\Http\Controllers\Admin\OrganisationAgreementController::class)->group(function () {
+        Route::get('/admin/agreements', 'all')->name('admin.agreements.index')->middleware('can:organisation-agreements-browse');
+        Route::get('/admin/organisations/{organisation}/agreements', 'organisation')->name('admin.agreements.organisation')->whereNumber('organisation')->middleware('can:organisation-agreements-browse');
+        Route::post('/admin/organisations/{organisation}/agreements', 'store')->name('admin.agreements.store')->whereNumber('organisation')->middleware('can:organisation-agreements-add');
+        Route::get('/admin/agreements/{agreement}/edit', 'edit')->name('admin.agreements.edit')->whereNumber('agreement')->middleware('can:organisation-agreements-edit');
+        Route::put('/admin/agreements/{agreement}', 'update')->name('admin.agreements.update')->whereNumber('agreement')->middleware('can:organisation-agreements-edit');
+        Route::delete('/admin/agreements/{agreement}', 'destroy')->name('admin.agreements.destroy')->whereNumber('agreement')->middleware('can:organisation-agreements-delete');
+        Route::get('/admin/agreements/{agreement}/file', 'file')->name('admin.agreements.file')->whereNumber('agreement')->middleware('can:organisation-agreements-browse');
+    });
+
+    // 5 Dec 2026 (owner): each employee's own Gmail inside the CRM; admins may open any mailbox (?staff=<id>, logged)
+    Route::controller(\App\Http\Controllers\Admin\MailController::class)->group(function () {
+        Route::get('/admin/mail', 'index')->name('admin.mail.index');
+        Route::get('/admin/mail/message/{uid}', 'show')->name('admin.mail.show')->whereNumber('uid');
+        Route::get('/admin/mail/message/{uid}/attachment/{part}', 'attachment')->name('admin.mail.attachment')->whereNumber('uid')->where('part', '[0-9.]+');
+        Route::get('/admin/mail/compose', 'compose')->name('admin.mail.compose');
+        Route::post('/admin/mail/send', 'send')->name('admin.mail.send')->middleware('throttle:30,1');
+        Route::post('/admin/mail/connect', 'connect')->name('admin.mail.connect')->middleware('throttle:10,1');
+        Route::post('/admin/mail/settings', 'settings')->name('admin.mail.settings')->middleware('throttle:10,1');
+        Route::post('/admin/mail/disconnect', 'disconnect')->name('admin.mail.disconnect');
+        // 5 Dec 2026: AI draft of a reply (the staff member edits it before sending)
+        Route::post('/admin/mail/ai-draft', [\App\Http\Controllers\Admin\ListingInviteController::class, 'draftReply'])->name('admin.mail.ai-draft')->middleware('throttle:20,1');
+        Route::get('/admin/mailboxes', 'mailboxes')->name('admin.mailboxes.index')->middleware('can:mailboxes-admin');
+    });
+    // 6 Dec 2026 (owner): Company Documents: soft copies of all company documents and meeting minutes (private files, logged)
+    // 6 Dec 2026 (owner): only admin / super admin, after an OTP to the owner's mobile (CompanyDocsLock, 30 minutes)
+    Route::controller(\App\Http\Controllers\Admin\CompanyDocumentLockController::class)->group(function () {
+        Route::get('/admin/company-documents/verify', 'show')->name('admin.company-documents.lock');
+        Route::post('/admin/company-documents/verify/send', 'send')->name('admin.company-documents.lock.send')->middleware('throttle:10,1');
+        Route::post('/admin/company-documents/verify', 'verify')->name('admin.company-documents.lock.verify')->middleware('throttle:20,1');
+        Route::post('/admin/company-documents/lock', 'lock')->name('admin.company-documents.lock.now');
+    });
+    Route::middleware(\App\Http\Middleware\CompanyDocsLock::class)->controller(\App\Http\Controllers\Admin\CompanyDocumentController::class)->group(function () {
+        Route::get('/admin/company-documents', 'index')->name('admin.company-documents.index')->middleware('can:company-documents-browse');
+        Route::get('/admin/company-documents/create', 'create')->name('admin.company-documents.create')->middleware('can:company-documents-add');
+        Route::post('/admin/company-documents', 'store')->name('admin.company-documents.store')->middleware('can:company-documents-add');
+        Route::post('/admin/company-documents/folders', 'storeCategory')->name('admin.company-documents.folders.store')->middleware('can:company-documents-edit');
+        Route::get('/admin/company-documents/{document}', 'show')->name('admin.company-documents.show')->whereNumber('document')->middleware('can:company-documents-browse');
+        Route::get('/admin/company-documents/{document}/edit', 'edit')->name('admin.company-documents.edit')->whereNumber('document')->middleware('can:company-documents-edit');
+        Route::put('/admin/company-documents/{document}', 'update')->name('admin.company-documents.update')->whereNumber('document')->middleware('can:company-documents-edit');
+        Route::delete('/admin/company-documents/{document}', 'destroy')->name('admin.company-documents.destroy')->whereNumber('document')->middleware('can:company-documents-delete');
+        Route::post('/admin/company-documents/{document}/files', 'addFiles')->name('admin.company-documents.files.store')->whereNumber('document')->middleware('can:company-documents-add');
+        Route::get('/admin/company-documents/files/{file}', 'file')->name('admin.company-documents.file')->whereNumber('file')->middleware('can:company-documents-browse');
+        Route::delete('/admin/company-documents/files/{file}', 'removeFile')->name('admin.company-documents.files.destroy')->whereNumber('file')->middleware('can:company-documents-delete');
+    });
 
     // Organisations
     Route::resource('/admin/organisations', OrganisationController::class)->names([
@@ -309,29 +425,7 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
     Route::resource('/admin/faculty-types', \App\Http\Controllers\Admin\FacultyTypeController::class)->names('admin.faculty-types');
 
 
-    // Exams
-    Route::resource('/admin/exams', \App\Http\Controllers\Admin\ExamController::class)->names('admin.exams')->middleware('can:department-browse');
-
-    // Dynamic Exams
-    Route::post('/admin/dynamic-exams/update-sort-order', [\App\Http\Controllers\Admin\DynamicExamController::class, 'updateSortOrder'])->name('admin.dynamic-exams.update-sort-order');
-    Route::resource('/admin/dynamic-exams', \App\Http\Controllers\Admin\DynamicExamController::class)->names('admin.dynamic-exams')->middleware('can:department-browse');
-    Route::get('/admin/dynamic-exams/{dynamicExam}/data', [\App\Http\Controllers\Admin\DynamicExamController::class, 'data'])->name('admin.dynamic-exams.data');
-    Route::post('/admin/dynamic-exams/{dynamicExam}/data', [\App\Http\Controllers\Admin\DynamicExamController::class, 'saveData'])->name('admin.dynamic-exams.data.save');
-    Route::post('/admin/dynamic-exams/{dynamicExam}/autosave-tab', [\App\Http\Controllers\Admin\DynamicExamController::class, 'autosaveTab'])->name('admin.dynamic-exams.autosave-tab');
-
-    // Dynamic Exams - Counselling
-    Route::resource('/admin/dynamic-exams.counsellings', \App\Http\Controllers\Admin\DynamicCounsellingController::class)->names([
-        'index'   => 'admin.dynamic-exams.counsellings.index',
-        'create'  => 'admin.dynamic-exams.counsellings.create',
-        'store'   => 'admin.dynamic-exams.counsellings.store',
-        'edit'    => 'admin.dynamic-exams.counsellings.edit',
-        'update'  => 'admin.dynamic-exams.counsellings.update',
-        'destroy' => 'admin.dynamic-exams.counsellings.destroy',
-    ])->except(['show']);
-    Route::get('/admin/dynamic-exams/{dynamicExam}/counsellings/{counselling}/data', [\App\Http\Controllers\Admin\DynamicCounsellingController::class, 'data'])->name('admin.dynamic-exams.counsellings.data');
-    Route::post('/admin/dynamic-exams/{dynamicExam}/counsellings/{counselling}/data', [\App\Http\Controllers\Admin\DynamicCounsellingController::class, 'saveData'])->name('admin.dynamic-exams.counsellings.data.save');
-    Route::post('/admin/dynamic-exams/{dynamicExam}/counsellings/store-draft', [\App\Http\Controllers\Admin\DynamicCounsellingController::class, 'storeDraft'])->name('admin.dynamic-exams.counsellings.store-draft');
-    Route::post('/admin/dynamic-exams/{dynamicExam}/counsellings/{counselling}/autosave-tab', [\App\Http\Controllers\Admin\DynamicCounsellingController::class, 'autosaveTab'])->name('admin.dynamic-exams.counsellings.autosave-tab');
+    // Old Exams List, Dynamic Exams and their counselling screens were retired on 10 Nov 2026: exams live in the Exam Module (exm_*).
 
 
     // Exam Module (exm_*)
@@ -340,6 +434,20 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
 
         Route::get('attention', [$ns . 'AttentionController', 'index'])->name('attention')->middleware('can:exm-attention-browse');
         Route::get('audit', [$ns . 'AttentionController', 'audit'])->name('audit')->middleware('can:exm-audit-browse');
+
+        // 27 Nov 2026: Official Site Watcher (dates, notices and cut-off files from the official websites)
+        Route::middleware('can:exm-watcher-manage')->group(function () use ($ns) {
+            Route::get('watcher', [$ns . 'WatcherController', 'index'])->name('watcher');
+            Route::post('watcher/settings', [$ns . 'WatcherController', 'settings'])->name('watcher.settings');
+            Route::post('watcher/changes/{change}/approve', [$ns . 'WatcherController', 'approve'])->name('watcher.approve');
+            Route::post('watcher/changes/{change}/reject', [$ns . 'WatcherController', 'reject'])->name('watcher.reject');
+            Route::post('watcher/changes/{change}/undo', [$ns . 'WatcherController', 'undo'])->name('watcher.undo');
+            Route::post('watcher/sources', [$ns . 'WatcherController', 'storeSource'])->name('watcher.sources.store');
+            Route::post('watcher/sources/{source}/toggle', [$ns . 'WatcherController', 'toggleSource'])->name('watcher.sources.toggle');
+            Route::post('watcher/sources/{source}/check', [$ns . 'WatcherController', 'checkSource'])->name('watcher.sources.check');
+            Route::delete('watcher/sources/{source}', [$ns . 'WatcherController', 'destroySource'])->name('watcher.sources.destroy');
+            Route::post('watcher/notices/{notice}/toggle', [$ns . 'WatcherController', 'toggleNotice'])->name('watcher.notices.toggle');
+        });
 
         Route::resource('conducting-bodies', $ns . 'ConductingBodyController')->except('show')
             ->parameters(['conducting-bodies' => 'conductingBody'])
@@ -540,7 +648,7 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
 
     // Database backup: open /admin/database-backup while logged in as an admin and the .sql.gz downloads (not linked from any menu).
     // At most 5 downloads an hour, every download audit-logged.
-    Route::get('/admin/database-backup', [\App\Http\Controllers\Admin\DatabaseBackupController::class, 'download'])->name('admin.database-backup.download')->middleware('throttle:5,60');
+    Route::get('/admin/database-backup', [\App\Http\Controllers\Admin\DatabaseBackupController::class, 'download'])->name('admin.database-backup.download')->middleware(['throttle:5,60', 'can:database-backup-download']); // 29 Nov 2026: admin / superadmin only (no role has this permission; Gate::before lets them in). Before, any CRM login could download the whole database.
 
     // Rankings & Accreditation (entity identity, rankings, accreditations, verification)
     Route::prefix('admin/quality')->name('admin.quality.')->group(function () {
@@ -636,37 +744,26 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
         });
     });
 
-    // Exam Stage Data Management
-    Route::get('/admin/exams/{exam}/stages/{stage}/edit', [ExamStageDataController::class, 'edit'])->name('admin.exams.stages.edit');
-    Route::post('/admin/exams/{exam}/interview/update', [ExamStageDataController::class, 'updateInterview'])->name('admin.exams.interview.update');
-    Route::post('/admin/exams/{exam}/skill/update', [ExamStageDataController::class, 'updateSkill'])->name('admin.exams.skill.update');
-    Route::post('/admin/exams/{exam}/medical/update', [ExamStageDataController::class, 'updateMedical'])->name('admin.exams.medical.update');
-    Route::post('/admin/exams/{exam}/preliminary/update', [ExamStageDataController::class, 'updatePreliminary'])->name('admin.exams.preliminary.update');
-    Route::post('/admin/exams/{exam}/main/update', [ExamStageDataController::class, 'updateMain'])->name('admin.exams.main.update');
-
-    // Exam Subjects
-    Route::resource('/admin/exam-subjects', \App\Http\Controllers\Admin\ExamSubjectController::class)->names('admin.exam-subjects')->middleware('can:department-browse');
-
-    // Counsellings (Nested under Exams)
-    Route::resource('/admin/exams.counsellings', \App\Http\Controllers\Admin\CounsellingController::class)->names([
-        'index' => 'admin.exams.counsellings.index',
-        'create' => 'admin.exams.counsellings.create',
-        'store' => 'admin.exams.counsellings.store',
-        'edit' => 'admin.exams.counsellings.edit',
-        'update' => 'admin.exams.counsellings.update',
-        'destroy' => 'admin.exams.counsellings.destroy',
-    ]);
-    Route::post('/admin/exams/{exam}/counsellings/store-draft', [\App\Http\Controllers\Admin\CounsellingController::class, 'storeDraft'])->name('admin.exams.counsellings.store-draft');
-    Route::post('/admin/exams/{exam}/counsellings/{counselling}/autosave', [\App\Http\Controllers\Admin\CounsellingController::class, 'autosave'])->name('admin.exams.counsellings.autosave');
-    Route::post('/admin/exams/{exam}/counsellings/{counselling}/autosave-tab', [\App\Http\Controllers\Admin\CounsellingController::class, 'autosaveTab'])->name('admin.exams.counsellings.autosave-tab');
+    // (old exam stage, exam subject and exam-counselling routes retired 10 Nov 2026; see the Exam Module)
 
 
     Route::get('/admin/get-sub-types', [OrganisationController::class, 'getSubTypes'])->name('admin.organisations.get-sub-types');
 
+    // 28 Nov 2026: Central Lead Hub (LEAD_HUB_PLAN_2026_11_28.md)
+    Route::prefix('admin/lead-hub')->name('admin.lead-hub.')->controller(\App\Http\Controllers\Admin\LeadHubController::class)->group(function () {
+        Route::get('/', 'index')->name('index')->middleware('can:lead-hub-browse');
+        Route::get('/export', 'export')->name('export')->middleware('can:lead-hub-export');
+        Route::get('/student/{customer}', 'student')->name('student')->whereNumber('customer')->middleware('can:lead-hub-browse');
+        Route::post('/assign', 'assign')->name('assign')->middleware('can:lead-hub-browse'); // 4 Dec 2026: admins + managers (checked inside)
+        Route::get('/pulse', 'pulse')->name('pulse')->middleware('throttle:120,1');
+        Route::get('/access', 'access')->name('access')->middleware('can:lead-access-browse');
+        Route::post('/access', 'saveAccess')->name('access.save')->middleware('can:lead-access-edit');
+    });
+
     // Leads
     Route::get('/admin/leads', [LeadController::class, 'index'])->name('leads.index')->middleware('can:lead-browse');
-    Route::patch('/admin/leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status');
-    Route::delete('/admin/leads/{lead}', [LeadController::class, 'destroy'])->name('leads.destroy');
+    Route::patch('/admin/leads/{lead}/status', [LeadController::class, 'updateStatus'])->name('leads.status')->middleware('can:lead-edit'); // 28 Nov 2026: was open to every staff member
+    Route::delete('/admin/leads/{lead}', [LeadController::class, 'destroy'])->name('leads.destroy')->middleware('can:lead-delete');
 
     // Settings
     Route::get('/admin/settings', [SettingController::class, 'index'])->name('admin.settings.index')->middleware('can:settings-browse');
@@ -683,6 +780,27 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
     // Global SEO Defaults
     Route::get('/admin/seo-defaults', [\App\Http\Controllers\Admin\SeoDefaultController::class, 'edit'])->name('admin.seo_defaults.edit')->middleware('can:seo-defaults-browse');
     Route::post('/admin/seo-defaults', [\App\Http\Controllers\Admin\SeoDefaultController::class, 'update'])->name('admin.seo_defaults.update');
+
+    // Page SEO: title / description / canonical / robots / social / sitemap of every page type of the website
+    Route::get('/admin/seo-pages', [\App\Http\Controllers\Admin\SeoPageController::class, 'index'])->name('admin.seo_pages.index')->middleware('can:seo-pages-browse');
+    Route::get('/admin/seo-pages/create', [\App\Http\Controllers\Admin\SeoPageController::class, 'create'])->name('admin.seo_pages.create')->middleware('can:seo-pages-add');
+    Route::post('/admin/seo-pages', [\App\Http\Controllers\Admin\SeoPageController::class, 'store'])->name('admin.seo_pages.store')->middleware('can:seo-pages-add');
+    Route::get('/admin/seo-pages/{seoPage}/edit', [\App\Http\Controllers\Admin\SeoPageController::class, 'edit'])->name('admin.seo_pages.edit')->middleware('can:seo-pages-edit');
+    Route::put('/admin/seo-pages/{seoPage}', [\App\Http\Controllers\Admin\SeoPageController::class, 'update'])->name('admin.seo_pages.update')->middleware('can:seo-pages-edit');
+    Route::delete('/admin/seo-pages/{seoPage}', [\App\Http\Controllers\Admin\SeoPageController::class, 'destroy'])->name('admin.seo_pages.destroy')->middleware('can:seo-pages-delete');
+
+    // Redirects: domain rules (preferred domain, https, www) and old address -> new address redirects
+    Route::get('/admin/seo-redirects', [\App\Http\Controllers\Admin\SeoRedirectController::class, 'index'])->name('admin.seo_redirects.index')->middleware('can:seo-redirects-browse');
+    Route::post('/admin/seo-redirects/domain', [\App\Http\Controllers\Admin\SeoRedirectController::class, 'updateDomain'])->name('admin.seo_redirects.domain')->middleware('can:seo-redirects-edit');
+    Route::post('/admin/seo-redirects', [\App\Http\Controllers\Admin\SeoRedirectController::class, 'store'])->name('admin.seo_redirects.store')->middleware('can:seo-redirects-add');
+    Route::put('/admin/seo-redirects/{seoRedirect}', [\App\Http\Controllers\Admin\SeoRedirectController::class, 'update'])->name('admin.seo_redirects.update')->middleware('can:seo-redirects-edit');
+    Route::patch('/admin/seo-redirects/{seoRedirect}/toggle', [\App\Http\Controllers\Admin\SeoRedirectController::class, 'toggle'])->name('admin.seo_redirects.toggle')->middleware('can:seo-redirects-edit');
+    Route::delete('/admin/seo-redirects/{seoRedirect}', [\App\Http\Controllers\Admin\SeoRedirectController::class, 'destroy'])->name('admin.seo_redirects.destroy')->middleware('can:seo-redirects-delete');
+
+    // Robots & Sitemap: robots.txt text and the /sitemap.xml switch
+    Route::get('/admin/seo-robots', [\App\Http\Controllers\Admin\SeoRobotsController::class, 'edit'])->name('admin.seo_robots.edit')->middleware('can:seo-robots-browse');
+    Route::post('/admin/seo-robots', [\App\Http\Controllers\Admin\SeoRobotsController::class, 'update'])->name('admin.seo_robots.update')->middleware('can:seo-robots-edit');
+    Route::post('/admin/seo-robots/indexnow-all', [\App\Http\Controllers\Admin\SeoRobotsController::class, 'indexNowAll'])->name('admin.seo_robots.indexnow')->middleware('can:seo-robots-edit');
 
     // About Us Page
     Route::get('/admin/about-us', [AboutUsController::class, 'edit'])->name('admin.about_us.edit')->middleware('can:about-us-browse');
@@ -773,6 +891,12 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
     Route::resource('/admin/noteworthy-mentions', NoteworthyMentionController::class)->names('admin.noteworthy-mentions')->middleware('can:department-browse');
 
     // Organisation Courses
+    // 3 Dec 2026: online delivery partners (e.g. upGrad), picked on a programme's "Online page" tab
+    Route::middleware('can:organisations-edit')->controller(\App\Http\Controllers\Admin\OnlineDeliveryPartnerController::class)->group(function () {
+        Route::get('/admin/online-delivery-partners', 'index')->name('admin.online-delivery-partners.index');
+        Route::post('/admin/online-delivery-partners', 'store')->name('admin.online-delivery-partners.store');
+        Route::put('/admin/online-delivery-partners/{partner}', 'update')->name('admin.online-delivery-partners.update')->whereNumber('partner');
+    });
     Route::post('/admin/organisation-courses/bulk-destroy', [OrganisationCourseController::class, 'bulkDestroy'])->name('admin.organisation-courses.bulk-destroy');
     Route::resource('/admin/organisation-courses', OrganisationCourseController::class)->names([
         'index' => 'admin.organisation-courses.index',
@@ -828,6 +952,17 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
 
     Route::resource('/admin/community-replies', \App\Http\Controllers\Admin\CommunityReplyController::class)->names('admin.community-replies')->middleware('can:department-browse');
     Route::patch('/admin/community-replies/{reply}/toggle-active', [\App\Http\Controllers\Admin\CommunityReplyController::class, 'toggleActive'])->name('admin.community-replies.toggle-active');
+    // Ask Enrollzy moderation (9 Nov 2026): approve / reject from the lists, official answers, enable / disable, reports, rules
+    Route::middleware('can:department-browse')->group(function () {
+        Route::patch('/admin/community-questions/{question}/moderate', [CommunityQuestionController::class, 'moderate'])->name('admin.community-questions.moderate');
+        Route::patch('/admin/community-questions/{question}/toggle-active', [CommunityQuestionController::class, 'toggleActive'])->name('admin.community-questions.toggle-active');
+        Route::post('/admin/community-questions/{question}/answer', [CommunityQuestionController::class, 'answer'])->name('admin.community-questions.answer');
+        Route::patch('/admin/community-replies/{reply}/moderate', [\App\Http\Controllers\Admin\CommunityReplyController::class, 'moderate'])->name('admin.community-replies.moderate');
+        Route::get('/admin/community-reports', [\App\Http\Controllers\Admin\CommunityReportController::class, 'index'])->name('admin.community-reports.index');
+        Route::post('/admin/community-reports/decide', [\App\Http\Controllers\Admin\CommunityReportController::class, 'decide'])->name('admin.community-reports.decide');
+        Route::get('/admin/community-rules', [\App\Http\Controllers\Admin\CommunityRuleController::class, 'edit'])->name('admin.community-rules.edit');
+        Route::put('/admin/community-rules', [\App\Http\Controllers\Admin\CommunityRuleController::class, 'update'])->name('admin.community-rules.update');
+    });
 
     // Header Links
     Route::patch('header-links/{headerLink}/toggle-status', [\App\Http\Controllers\Admin\HeaderLinkController::class, 'toggleStatus'])->name('admin.header-links.toggle-status');
@@ -853,9 +988,9 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
 
     // Homepage Sections
     Route::get('homepage-sections', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'index'])->name('homepage-sections.index')->middleware('can:homepage-sections-browse');
-    Route::get('admin/homepage-sections', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'index']);
-    Route::get('homepage-sections/{homepageSection}/edit', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'edit'])->name('homepage-sections.edit');
-    Route::get('admin/homepage-sections/{homepageSection}/edit', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'edit']);
+    Route::get('admin/homepage-sections', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'index'])->middleware('can:homepage-sections-browse');
+    Route::get('homepage-sections/{homepageSection}/edit', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'edit'])->name('homepage-sections.edit')->middleware('can:homepage-sections-browse');
+    Route::get('admin/homepage-sections/{homepageSection}/edit', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'edit'])->middleware('can:homepage-sections-browse');
     Route::put('homepage-sections/{homepageSection}/details', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'updateDetails'])->name('homepage-sections.update-details');
     Route::patch('homepage-sections/{homepageSection}', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'update'])->name('homepage-sections.update');
     Route::post('homepage-sections/order', [\App\Http\Controllers\Admin\HomepageSectionController::class, 'updateOrder'])->name('homepage-sections.update-order');
@@ -886,7 +1021,6 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
         Route::resource('sports', \App\Http\Controllers\Admin\SportController::class); // Master sport route
         Route::resource('organisation-sub-types', \App\Http\Controllers\Admin\OrganisationSubTypeController::class);
         Route::resource('languages', \App\Http\Controllers\Admin\LanguageController::class);
-        Route::resource('exam-stages', \App\Http\Controllers\Admin\ExamStageController::class)->middleware('can:exam-stages-browse');
         Route::resource('caste-categories', \App\Http\Controllers\Admin\CasteCategoryController::class)->middleware('can:categories-browse');
 
         // Mentor Management Routes
@@ -959,7 +1093,8 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
             Route::post('get-users', [\App\Http\Controllers\Admin\Hr\HrAjaxController::class, 'getUsers'])->name('get-users');
             // Project & Tasks Module Routes
             Route::prefix('projects')->name('projects.')->group(function () {
-                Route::resource('lead-sources', LeadSourceController::class);
+                // 28 Nov 2026: was open to every staff member
+                Route::resource('lead-sources', LeadSourceController::class)->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':project-browse|project-add|project-edit');
                 Route::resource('clients', ClientController::class);
                 Route::resource('project-categories', ProjectCategoryController::class)->middleware('can:categories-browse');
                 Route::resource('index', ProjectsController::class); // Main project list
@@ -983,7 +1118,7 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
         // ==========================================
         // WORK MANAGEMENT ENTERPRISE MODULE
         // ==========================================
-        Route::prefix('work-management')->name('work_management.')->group(function () {
+        Route::prefix('work-management')->name('work_management.')->middleware(\App\Http\Middleware\WorkManagementAccess::class)->group(function () {
             // Dashboards
             Route::get('dashboard', [\App\Http\Controllers\Admin\WorkManagement\WorkDashboardController::class, 'overview'])->name('dashboard');
             Route::get('dashboard/overview', [\App\Http\Controllers\Admin\WorkManagement\WorkDashboardController::class, 'overview'])->name('dashboard.overview');
@@ -1011,6 +1146,7 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
             Route::post('tasks/toggle-checklist', [\App\Http\Controllers\Admin\WorkManagement\TaskController::class, 'toggleChecklist'])->name('tasks.toggle_checklist');
             Route::delete('tasks/delete-checklist/{id}', [\App\Http\Controllers\Admin\WorkManagement\TaskController::class, 'deleteChecklist'])->name('tasks.delete_checklist');
             Route::post('tasks/add-time-entry', [\App\Http\Controllers\Admin\WorkManagement\TaskController::class, 'addTimeEntry'])->name('tasks.add_time_entry');
+            Route::delete('tasks/delete-time-entry/{id}', [\App\Http\Controllers\Admin\WorkManagement\TaskController::class, 'deleteTimeEntry'])->name('tasks.delete_time_entry');
             Route::post('tasks/add-attachment', [\App\Http\Controllers\Admin\WorkManagement\TaskController::class, 'addAttachment'])->name('tasks.add_attachment');
             Route::delete('tasks/delete-attachment/{id}', [\App\Http\Controllers\Admin\WorkManagement\TaskController::class, 'deleteAttachment'])->name('tasks.delete_attachment');
             Route::post('tasks/add-dependency', [\App\Http\Controllers\Admin\WorkManagement\TaskController::class, 'addDependency'])->name('tasks.add_dependency');
@@ -1037,6 +1173,7 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
 
             // Reports
             Route::get('reports', [\App\Http\Controllers\Admin\WorkManagement\WorkReportController::class, 'index'])->name('reports.index');
+            Route::get('reports/export', [\App\Http\Controllers\Admin\WorkManagement\WorkReportController::class, 'export'])->name('reports.export');
 
             // Project Categories Master
             Route::post('categories/quick-store', [\App\Http\Controllers\Admin\WorkManagement\ProjectCategoryController::class, 'quickStore'])->name('categories.quick_store');
@@ -1066,27 +1203,89 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
         Route::resource('interested-ins', InterestedInController::class)->names('interested-ins')->middleware('can:interested-ins-browse');
         Route::resource('customer-sessions', CustomerSessionController::class)->names('customer-sessions')->middleware('can:customer-sessions-browse');
 
+        // 29 Nov 2026: Calling App CRM screens for phones (role-based home, leads, status after a call, calls)
+        Route::prefix('m')->name('mobile.')->controller(\App\Http\Controllers\Admin\MobileController::class)->group(function () {
+            Route::get('/', 'home')->name('home');
+            Route::get('leads', 'leads')->name('leads');
+            Route::get('lead/{id}', 'lead')->name('lead')->whereNumber('id');
+            Route::get('status/{id}', 'status')->name('status')->whereNumber('id');
+            Route::get('calls', 'calls')->name('calls');
+            Route::get('more', 'more')->name('more');
+            Route::post('limits', 'saveLimits')->name('limits')->middleware('throttle:20,1'); // 7 Dec 2026: admins, checked in the controller
+            // 30 Nov 2026: Send details (student's own page, sent by SMS from the caller's phone)
+            Route::get('share/{id}', 'share')->name('share')->whereNumber('id');
+            Route::post('share/{id}', 'shareStore')->name('share.store')->whereNumber('id')->middleware('throttle:30,1');
+            Route::get('share-search', 'shareSearch')->name('share.search')->middleware('throttle:120,1');
+            Route::get('share-options', 'shareOptions')->name('share.options')->middleware('throttle:240,1');
+            Route::get('share-status/{share}', 'shareStatus')->name('share.status')->whereNumber('share');
+            // 30 Nov 2026: programme-of-interest search (course / university) and the punch person's requests
+            Route::get('options', 'options')->name('options')->middleware('throttle:120,1');
+            Route::get('punches', 'punches')->name('punches');
+            // 30 Nov 2026: student references (the phone list; saving uses calling-app/references/{customer})
+            Route::get('references', 'references')->name('references');
+            // 2 Dec 2026: escalations (threads) on the phone
+            Route::get('escalations', 'escalations')->name('escalations');
+            Route::get('escalations/{id}', 'escalation')->name('escalation')->whereNumber('id');
+        });
+
+        // 29 Nov 2026: Enrollzy Calling App (calls from the caller's own SIM); admin-only parts are checked in the controller
+        Route::prefix('calling-app')->name('calling-app.')->controller(\App\Http\Controllers\Admin\CallingAppController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('pair-code', 'pairCode')->name('pair-code')->middleware('throttle:10,1');
+            Route::post('devices/{device}/revoke', 'revoke')->name('revoke');
+            Route::post('settings', 'saveSettings')->name('settings');
+            Route::post('ring', 'ring')->name('ring')->middleware('throttle:30,1');
+            Route::get('ring/{callRequest}', 'ringStatus')->name('ring-status');
+            Route::get('calls', 'calls')->name('calls');
+            Route::get('calls/{call}/recording', 'recording')->name('recording');
+            Route::get('download', 'download')->name('download');
+            // 30 Nov 2026: Punch lead requests (punch person + admins, checked in the controller)
+            Route::get('punches', [\App\Http\Controllers\Admin\LeadPunchController::class, 'index'])->name('punches');
+            Route::get('punches/pulse', [\App\Http\Controllers\Admin\LeadPunchController::class, 'pulse'])->name('punches.pulse');
+            Route::post('punches/{punch}/done', [\App\Http\Controllers\Admin\LeadPunchController::class, 'done'])->name('punches.done')->whereNumber('punch');
+            // 30 Nov 2026: student references + referral commission (admissions, commission and caps: admins, checked in the controller)
+            Route::controller(\App\Http\Controllers\Admin\LeadReferenceController::class)->group(function () {
+                Route::get('references', 'index')->name('references');
+                Route::post('references/{customer}', 'store')->name('references.store')->whereNumber('customer')->middleware('throttle:40,1');
+                Route::get('references/orgs', 'orgs')->name('references.orgs')->middleware('throttle:120,1');
+                Route::get('references/courses', 'courses')->name('references.courses')->middleware('throttle:120,1');
+                Route::post('references/{reference}/admit', 'admit')->name('references.admit')->whereNumber('reference');
+                Route::post('references/{reference}/not-eligible', 'notEligible')->name('references.not-eligible')->whereNumber('reference');
+                Route::post('references/{reference}/reopen', 'reopen')->name('references.reopen')->whereNumber('reference');
+                Route::post('references/{reference}/bill', 'bill')->name('references.bill')->whereNumber('reference');
+                Route::get('commission-caps', 'caps')->name('commission-caps');
+                Route::post('commission-caps', 'saveCaps')->name('commission-caps.save');
+            });
+            // 1 Dec 2026: attendance office check (admins, checked in the controller)
+            Route::controller(\App\Http\Controllers\Admin\AttendanceRulesController::class)->group(function () {
+                Route::get('attendance-rules', 'index')->name('attendance-rules');
+                Route::post('attendance-rules', 'saveSettings')->name('attendance-rules.save');
+                Route::post('attendance-rules/office', 'saveOffice')->name('attendance-rules.office');
+                Route::post('attendance-rules/office/{office}/remove', 'removeOffice')->name('attendance-rules.office.remove')->whereNumber('office');
+            });
+        });
+
         // Student CRM & Calling Module Routes
         Route::prefix('students-crm')->name('students-crm.')->group(function () {
-            Route::post('calling-dashboard/unlock-number', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'unlockNumber'])->name('calling-dashboard.unlock');
-            Route::post('calling-dashboard/reassign', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'reassign'])->name('calling-dashboard.reassign');
-            Route::post('calling-dashboard/bulk-assign', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'bulkAssign'])->name('calling-dashboard.bulk-assign');
+            Route::post('calling-dashboard/unlock-number', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'unlockNumber'])->name('calling-dashboard.unlock')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-dashboard-browse|calling-module-browse'); // 28 Nov 2026: these calling routes were open to every staff member
+            Route::post('calling-dashboard/reassign', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'reassign'])->name('calling-dashboard.reassign')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-dashboard-edit|lead-assign-add|lead-assign-edit');
+            Route::post('calling-dashboard/bulk-assign', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'bulkAssign'])->name('calling-dashboard.bulk-assign')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-dashboard-edit|lead-assign-add|lead-assign-edit');
             Route::post('calling-dashboard/bulk-reassign', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'bulkReassign'])->name('calling-dashboard.bulk-reassign')->middleware('throttle:30,1');
-            Route::get('calling-dashboard/customer-history/{id}', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'customerHistory'])->name('calling-dashboard.customer-history');
-            Route::get('calling-dashboard/get-locations', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'getLocations'])->name('calling-dashboard.get-locations');
+            Route::get('calling-dashboard/customer-history/{id}', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'customerHistory'])->name('calling-dashboard.customer-history')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-dashboard-browse|calling-module-browse|calling-history-browse|customer-browse');
+            Route::get('calling-dashboard/get-locations', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'getLocations'])->name('calling-dashboard.get-locations')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-dashboard-browse|calling-module-browse|customer-add|customer-edit');
             Route::get('calling-dashboard', [\App\Http\Controllers\Admin\Hr\CallingController::class, 'dashboard'])->name('calling-dashboard.index')->middleware('can:calling-dashboard-browse');
             Route::resource('calling-statuses', CallingStatusController::class)->middleware('can:calling-status-browse');
-            Route::post('lead-qualities/toggle-status', [\App\Http\Controllers\Admin\Hr\LeadQualityController::class, 'toggleStatus'])->name('lead-qualities.toggle-status');
+            Route::post('lead-qualities/toggle-status', [\App\Http\Controllers\Admin\Hr\LeadQualityController::class, 'toggleStatus'])->name('lead-qualities.toggle-status')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':lead-quality-edit');
             Route::resource('lead-qualities', \App\Http\Controllers\Admin\Hr\LeadQualityController::class)->middleware('can:lead-quality-browse');
             Route::resource('calling-actions', CallingActionController::class)->middleware('can:calling-action-browse');
-            Route::get('calling-module', [CallingController::class, 'index'])->name('calling-module.index');
-            Route::post('calling-module', [CallingController::class, 'store'])->name('calling-module.store');
-            Route::get('calling-module/restart', [CallingController::class, 'restart'])->name('calling-module.restart');
-            Route::get('calling-module/get-courses', [CallingController::class, 'getCoursesByProgramLevel'])->name('calling-module.get-courses');
+            Route::get('calling-module', [CallingController::class, 'index'])->name('calling-module.index')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-module-browse|calling-dashboard-browse');
+            Route::post('calling-module', [CallingController::class, 'store'])->name('calling-module.store')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-module-add|calling-module-edit|calling-dashboard-add|calling-dashboard-edit');
+            Route::get('calling-module/restart', [CallingController::class, 'restart'])->name('calling-module.restart')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-module-browse|calling-dashboard-browse');
+            Route::get('calling-module/get-courses', [CallingController::class, 'getCoursesByProgramLevel'])->name('calling-module.get-courses')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-module-browse|calling-dashboard-browse|customer-add|customer-edit');
             Route::post('calling-history/import', [CallingController::class, 'importHistory'])->name('calling-history.import')->middleware('can:calling-history-add');
             Route::get('calling-history/sample', [CallingController::class, 'downloadSample'])->name('calling-history.sample')->middleware('can:calling-history-browse');
-            Route::get('calling-history', [CallingController::class, 'history'])->name('calling-history.index');
-            Route::post('calling-history/history-update-status/{id}', [CallingController::class, 'updateStatus'])->name('calling-history.update-status');
+            Route::get('calling-history', [CallingController::class, 'history'])->name('calling-history.index')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-history-browse|calling-dashboard-browse');
+            Route::post('calling-history/history-update-status/{id}', [CallingController::class, 'updateStatus'])->name('calling-history.update-status')->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':calling-history-edit');
             
             Route::get('lead-assign', [\App\Http\Controllers\Admin\Hr\LeadAssignController::class, 'index'])->name('lead-assign.index')->middleware('can:lead-assign-browse');
             Route::get('lead-assign/get-counts', [\App\Http\Controllers\Admin\Hr\LeadAssignController::class, 'getFilteredCounts'])->name('lead-assign.get-counts')->middleware('can:lead-assign-browse');
@@ -1136,7 +1335,7 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
 
         // Billing Module
         Route::prefix('billing')->name('billing.')->group(function () {
-            Route::resource('clients', \App\Http\Controllers\Admin\Billing\BillingClientController::class);
+            Route::resource('clients', \App\Http\Controllers\Admin\Billing\BillingClientController::class)->middleware(\Spatie\Permission\Middleware\PermissionMiddleware::class . ':billing-clients-browse|billing-invoices-browse'); // 29 Nov 2026: was open to every CRM login
             // billing details of organisations and their campuses (printed on invoices; not on the website)
             Route::middleware('can:billing-invoices-browse')->controller(\App\Http\Controllers\Admin\Billing\BillingOrganisationController::class)->group(function () {
                 Route::get('organisations', 'index')->name('organisations.index');
@@ -1153,25 +1352,36 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
         // ==========================================
         // ✅ ACCOUNTING & FINANCE MODULE ROUTES
         // ==========================================
-        Route::prefix('accounting')->name('accounting.')->group(function () {
+        Route::prefix('accounting')->name('accounting.')->middleware(\App\Http\Middleware\AccountingAccess::class)->group(function () {
             // Dashboard
             Route::get('/', [\App\Http\Controllers\Admin\Accounting\AccountingDashboardController::class, 'index'])->name('dashboard');
+            // 24 Nov 2026 (Phase 3): settings (GST state, period lock) and balance recalculation, admin only
+            Route::get('settings', [\App\Http\Controllers\Admin\Accounting\AccountingDashboardController::class, 'settings'])->name('settings.edit');
+            Route::post('settings', [\App\Http\Controllers\Admin\Accounting\AccountingDashboardController::class, 'saveSettings'])->name('settings.update');
+            Route::post('recalculate', [\App\Http\Controllers\Admin\Accounting\AccountingDashboardController::class, 'recalculate'])->name('recalculate');
 
             // Chart of Accounts
             Route::resource('chart-of-accounts', \App\Http\Controllers\Admin\Accounting\ChartOfAccountController::class)->names('chart_of_accounts');
 
             // Parties (Customers, Vendors, Founders, Investors)
             Route::resource('parties', \App\Http\Controllers\Admin\Accounting\PartyController::class);
+            // 29 Nov 2026: Vendor Types master (picked on each vendor)
+            Route::resource('vendor-types', \App\Http\Controllers\Admin\Accounting\VendorTypeController::class)
+                ->except(['create', 'show'])->names('vendor_types')->parameters(['vendor-types' => 'vendorType']);
 
             // Sales Invoices & Receivables
             Route::post('invoices/{id}/post', [\App\Http\Controllers\Admin\Accounting\SalesInvoiceController::class, 'post'])->name('invoices.post');
             Route::post('invoices/{id}/record-payment', [\App\Http\Controllers\Admin\Accounting\SalesInvoiceController::class, 'recordPayment'])->name('invoices.record_payment');
+            Route::post('invoices/{id}/credit-note', [\App\Http\Controllers\Admin\Accounting\SalesInvoiceController::class, 'creditNote'])->name('invoices.credit_note'); // 28 Nov 2026
+            Route::post('invoices/{id}/cancel', [\App\Http\Controllers\Admin\Accounting\SalesInvoiceController::class, 'cancel'])->name('invoices.cancel');
             Route::get('invoices/{id}/print', [\App\Http\Controllers\Admin\Accounting\SalesInvoiceController::class, 'print'])->name('invoices.print');
             Route::resource('invoices', \App\Http\Controllers\Admin\Accounting\SalesInvoiceController::class);
 
             // Vendor Bills & Payables
             Route::post('bills/{id}/post', [\App\Http\Controllers\Admin\Accounting\VendorBillController::class, 'post'])->name('bills.post');
             Route::post('bills/{id}/record-payment', [\App\Http\Controllers\Admin\Accounting\VendorBillController::class, 'recordPayment'])->name('bills.record_payment');
+            Route::post('bills/{id}/debit-note', [\App\Http\Controllers\Admin\Accounting\VendorBillController::class, 'debitNote'])->name('bills.debit_note'); // 28 Nov 2026
+            Route::post('bills/{id}/cancel', [\App\Http\Controllers\Admin\Accounting\VendorBillController::class, 'cancel'])->name('bills.cancel');
             Route::resource('bills', \App\Http\Controllers\Admin\Accounting\VendorBillController::class);
 
             // Expenses & Approvals
@@ -1179,10 +1389,13 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
             Route::post('expenses/{id}/approve', [\App\Http\Controllers\Admin\Accounting\ExpenseController::class, 'approve'])->name('expenses.approve');
             Route::post('expenses/{id}/reject', [\App\Http\Controllers\Admin\Accounting\ExpenseController::class, 'reject'])->name('expenses.reject');
             Route::post('expenses/{id}/pay', [\App\Http\Controllers\Admin\Accounting\ExpenseController::class, 'pay'])->name('expenses.pay');
+            Route::get('expenses/{id}/receipt', [\App\Http\Controllers\Admin\Accounting\ExpenseController::class, 'receipt'])->name('expenses.receipt');
+            Route::post('expenses/{id}/cancel', [\App\Http\Controllers\Admin\Accounting\ExpenseController::class, 'cancel'])->name('expenses.cancel');
             Route::resource('expenses', \App\Http\Controllers\Admin\Accounting\ExpenseController::class);
 
             // Funding & Capital
             Route::post('funding/{id}/post', [\App\Http\Controllers\Admin\Accounting\FundingController::class, 'post'])->name('funding.post');
+            Route::post('funding/{id}/cancel', [\App\Http\Controllers\Admin\Accounting\FundingController::class, 'cancel'])->name('funding.cancel');
             Route::resource('funding', \App\Http\Controllers\Admin\Accounting\FundingController::class);
 
             // Banking & Cash
@@ -1191,6 +1404,7 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
 
             // Manual Journal Vouchers
             Route::post('journals/{id}/reverse', [\App\Http\Controllers\Admin\Accounting\JournalController::class, 'reverse'])->name('journals.reverse');
+            Route::post('journals/{id}/approve', [\App\Http\Controllers\Admin\Accounting\JournalController::class, 'approve'])->name('journals.approve');
             Route::resource('journals', \App\Http\Controllers\Admin\Accounting\JournalController::class);
 
             // Financial Reports & Tax Registers
@@ -1204,7 +1418,23 @@ Route::middleware(['auth:admin,web', 'admin'])->group(function () {
                 Route::get('vendor-ageing', [\App\Http\Controllers\Admin\Accounting\AccountingReportController::class, 'vendorAgeing'])->name('vendor_ageing');
                 Route::get('gst', [\App\Http\Controllers\Admin\Accounting\AccountingReportController::class, 'gstReport'])->name('gst_report');
                 Route::get('tds', [\App\Http\Controllers\Admin\Accounting\AccountingReportController::class, 'tdsReport'])->name('tds_report');
+                // 28 Nov 2026 (Phase 4)
+                Route::get('day-book', [\App\Http\Controllers\Admin\Accounting\AccountingReportController::class, 'dayBook'])->name('day_book');
+                Route::get('party-statement', [\App\Http\Controllers\Admin\Accounting\AccountingReportController::class, 'partyStatement'])->name('party_statement');
+                Route::get('cash-flow', [\App\Http\Controllers\Admin\Accounting\AccountingReportController::class, 'cashFlow'])->name('cash_flow');
             });
+
+            // 28 Nov 2026 (Phase 4): founder payouts (salary, dividend, loan repayment), opening balances, links from other modules
+            Route::get('founder-payouts', [\App\Http\Controllers\Admin\Accounting\FounderPayoutController::class, 'index'])->name('founder_payouts.index');
+            Route::get('founder-payouts/create', [\App\Http\Controllers\Admin\Accounting\FounderPayoutController::class, 'create'])->name('founder_payouts.create');
+            Route::post('founder-payouts', [\App\Http\Controllers\Admin\Accounting\FounderPayoutController::class, 'store'])->name('founder_payouts.store');
+            Route::post('founder-payouts/{id}/cancel', [\App\Http\Controllers\Admin\Accounting\FounderPayoutController::class, 'cancel'])->name('founder_payouts.cancel');
+            Route::get('founder-payouts/register', [\App\Http\Controllers\Admin\Accounting\FounderPayoutController::class, 'register'])->name('founder_payouts.register');
+            Route::post('founder-payouts/register', [\App\Http\Controllers\Admin\Accounting\FounderPayoutController::class, 'saveRegister'])->name('founder_payouts.register_save');
+            Route::get('opening-balances', [\App\Http\Controllers\Admin\Accounting\OpeningBalanceController::class, 'index'])->name('opening_balances.index');
+            Route::post('opening-balances', [\App\Http\Controllers\Admin\Accounting\OpeningBalanceController::class, 'store'])->name('opening_balances.store');
+            Route::post('opening-balances/{id}/cancel', [\App\Http\Controllers\Admin\Accounting\OpeningBalanceController::class, 'cancel'])->name('opening_balances.cancel');
+            Route::post('links/sync', [\App\Http\Controllers\Admin\Accounting\AccountingDashboardController::class, 'syncLinks'])->name('links.sync');
         });
     });
 });
@@ -1229,24 +1459,6 @@ Route::group(['prefix' => 'expert', 'as' => 'expert.'], function () {
     Route::redirect('/payouts', $site . '/expert/payouts')->name('payouts.index');
 });
 
-Route::get('/admin/fix-attendance-time', function (\Illuminate\Http\Request $request) {
-    // Default to +570 minutes (9.5 hours for USA EDT to IST)
-    $minutes = (int) $request->get('minutes', 570);
+// 29 Nov 2026: removed /admin/fix-attendance-time. It had NO login check: anyone opening the address shifted every attendance
+// time before 6 Aug 2026 by another 9.5 hours. It was a one-time fix; the code is in git history (commit b88b782d) if ever needed.
 
-    // Fix attendance records before Aug 6th
-    $count = \Illuminate\Support\Facades\DB::table('attendance')
-        ->whereDate('date', '<', '2026-08-06')
-        ->update([
-            'check_in' => \Illuminate\Support\Facades\DB::raw("DATE_ADD(check_in, INTERVAL $minutes MINUTE)"),
-            'check_out' => \Illuminate\Support\Facades\DB::raw("IF(check_out IS NOT NULL, DATE_ADD(check_out, INTERVAL $minutes MINUTE), NULL)")
-        ]);
-
-    $breakCount = \Illuminate\Support\Facades\DB::table('breaks')
-        ->whereDate('created_at', '<', '2026-08-06')
-        ->update([
-            'start' => \Illuminate\Support\Facades\DB::raw("DATE_ADD(start, INTERVAL $minutes MINUTE)"),
-            'end' => \Illuminate\Support\Facades\DB::raw("IF(end IS NOT NULL, DATE_ADD(end, INTERVAL $minutes MINUTE), NULL)")
-        ]);
-
-    return "Fixed $count attendance records and $breakCount break records by adding $minutes minutes!";
-});

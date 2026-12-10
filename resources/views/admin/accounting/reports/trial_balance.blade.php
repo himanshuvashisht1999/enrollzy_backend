@@ -10,31 +10,11 @@
                 <i class="fas fa-arrow-left me-1"></i> Back to Reports
             </a>
             <h3 class="fw-bold mb-1"><i class="fas fa-balance-scale text-primary me-2"></i>Trial Balance</h3>
-            <p class="text-muted small mb-0">Period: {{ \Carbon\Carbon::parse($fromDate)->format('d M Y') }} to {{ \Carbon\Carbon::parse($toDate)->format('d M Y') }}</p>
+            <p class="text-muted small mb-0">Balances as of {{ \Carbon\Carbon::parse($toDate)->format('d M Y') }} (all entries up to that date). Click an account to see its entries from {{ \Carbon\Carbon::parse($fromDate)->format('d M Y') }}.</p>
         </div>
-        <button class="btn btn-outline-dark btn-sm" onclick="window.print()">
-            <i class="fas fa-print me-1"></i> Print Report
-        </button>
     </div>
 
-    <!-- Date Filter -->
-    <div class="card border-0 shadow-sm rounded-3 mb-4">
-        <div class="card-body">
-            <form method="GET" action="{{ route('admin.accounting.reports.trial_balance') }}" class="row g-3 align-items-end">
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold">From Date</label>
-                    <input type="date" name="from_date" class="form-control" value="{{ $fromDate }}">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold">To Date</label>
-                    <input type="date" name="to_date" class="form-control" value="{{ $toDate }}">
-                </div>
-                <div class="col-md-4">
-                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-filter me-1"></i> Update Report</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    @include('admin.accounting.reports._period', ['route' => 'admin.accounting.reports.trial_balance'])
 
     <!-- Balance Status Banner -->
     <div class="alert {{ $report['is_balanced'] ? 'alert-success' : 'alert-danger' }} d-flex justify-content-between align-items-center mb-4">

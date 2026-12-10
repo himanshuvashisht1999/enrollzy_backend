@@ -65,6 +65,22 @@ class Exam extends Model
         ]);
     }
 
+    /**
+     * Picker for a programme's entrance exams (replaces the old Exams List, 10 Nov 2026): value "exm:{id}", plus the
+     * exam's category titles so the form's category filter keeps working. Archived exams are left out.
+     */
+    public static function pickListWithCategories(): \Illuminate\Support\Collection
+    {
+        $titles = \App\Models\ExamCategory::pluck('title', 'id');
+        return static::where('is_archived', 0)->orderBy('name')->get(['id', 'name', 'short_name', 'exam_categories', 'visibility', 'status'])
+            ->map(fn ($e) => (object) [
+                'id' => 'exm:' . $e->id,
+                'name' => $e->name . ($e->short_name ? ' (' . $e->short_name . ')' : '') . ($e->visibility === 'public' && $e->status ? '' : ' - not published'),
+                'plain_name' => $e->name,
+                'exam_category' => collect((array) $e->exam_categories)->map(fn ($id) => $titles[(int) $id] ?? null)->filter()->values()->all(),
+            ]);
+    }
+
     public static function uniqueSlug(string $name, ?int $ignoreId = null): string
     {
         $base = Str::slug($name) ?: 'exam';

@@ -111,6 +111,12 @@
                                 <input type="date" name="due_date" class="form-control rounded-3" value="{{ old('due_date', $task->due_date ? date('Y-m-d', strtotime($task->due_date)) : '') }}">
                             </div>
 
+                            @if(!$task->parent_task_id && !$task->id_recursive_task)
+                                @include('admin.work_management.tasks._repeat', ['rule' => $task->recurrence])
+                            @elseif($task->id_recursive_task)
+                                <div class="col-12"><small class="text-muted"><i class="fas fa-redo me-1"></i> This task is a copy made by a repeating task; change the repeat on the original.</small></div>
+                            @endif
+
                             <div class="col-12">
                                 <label class="form-label fw-semibold">Description</label>
                                 <textarea name="description" class="form-control rounded-3" rows="4">{{ old('description', $task->description) }}</textarea>
@@ -180,6 +186,8 @@
 
 @push('js')
 <script>
+    // escape text before it goes into HTML (names and titles come from other people)
+    function wmEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
     $('#project_select').on('change', function() {
         var pId = $(this).val();
         var $milestone = $('#milestone_select');
@@ -192,7 +200,7 @@
                 $milestone.empty().append('<option value="">No Milestone</option>');
                 if (res.milestones && res.milestones.length > 0) {
                     res.milestones.forEach(function(m) {
-                        $milestone.append('<option value="' + m.id + '">' + m.title + '</option>');
+                        $milestone.append('<option value="' + m.id + '">' + wmEsc(m.title) + '</option>');
                     });
                 }
                 $milestone.trigger('change');
@@ -231,7 +239,7 @@
                     reader.onload = function(e) {
                         var imgCard = $('<div class="card p-1 shadow-none border text-center" style="width: 100px;">' +
                             '<img src="' + e.target.result + '" class="rounded" style="height: 60px; object-fit: cover; width: 100%;">' +
-                            '<small class="text-truncate d-block mt-1" style="font-size: 10px;" title="' + file.name + '">' + file.name + '</small>' +
+                            '<small class="text-truncate d-block mt-1" style="font-size: 10px;" title="' + wmEsc(file.name) + '">' + wmEsc(file.name) + '</small>' +
                             '<span class="badge bg-light text-secondary" style="font-size: 9px;">' + sizeKB + '</span>' +
                         '</div>');
                         $preview.append(imgCard);
@@ -240,7 +248,7 @@
                 } else {
                     var docCard = $('<div class="card p-2 shadow-none border text-center d-flex flex-column align-items-center justify-content-center" style="width: 100px; min-height: 85px;">' +
                         '<i class="fas fa-file-alt fa-2x text-primary mb-1"></i>' +
-                        '<small class="text-truncate d-block" style="font-size: 10px; max-width: 90px;" title="' + file.name + '">' + file.name + '</small>' +
+                        '<small class="text-truncate d-block" style="font-size: 10px; max-width: 90px;" title="' + wmEsc(file.name) + '">' + wmEsc(file.name) + '</small>' +
                         '<span class="badge bg-light text-secondary" style="font-size: 9px;">' + sizeKB + '</span>' +
                     '</div>');
                     $preview.append(docCard);

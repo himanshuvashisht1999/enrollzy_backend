@@ -8,6 +8,9 @@
                     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <h4 class="card-title mb-0">All Organisations <span class="badge bg-secondary ms-2 fs-6">{{ $organisations->total() }}</span></h4>
                         <div class="d-flex gap-2">
+                            @if(\Illuminate\Support\Facades\Route::has('admin.agreements.index'))@can('organisation-agreements-browse')
+                                <a href="{{ route('admin.agreements.index') }}" class="btn btn-outline-dark shadow-sm" title="Official use only"><i class="fas fa-file-signature me-1"></i> Agreements &amp; MOUs</a>
+                            @endcan @endif {{-- 4 Dec 2026 --}}
                             <a href="{{ route('admin.ai-organisations.update') }}" class="btn btn-outline-primary shadow-sm">
                                 <i class="fas fa-robot me-1"></i> Update (Gemini / Claude)
                             </a>
@@ -136,6 +139,12 @@
                                                 class="btn btn-sm btn-primary text-white me-2" title="Update via Gemini / Claude">
                                                 <i class="fas fa-robot"></i>
                                             </a>
+                                            @if(isset(\App\Support\Listings\OwnerFields::TYPES[(int) $uni->organisation_type_id]) && \Illuminate\Support\Facades\Route::has('listing-invites.compose'))@can('organisations-edit')
+                                            <a href="{{ route('listing-invites.compose', ['o' => $uni->id]) }}"
+                                                class="btn btn-sm btn-outline-primary me-2" title="Send listing email (check details + claim)">
+                                                <i class="fas fa-envelope"></i>
+                                            </a>
+                                            @endcan @endif
                                             <a href="{{ route('admin.organisations.edit', $uni->id) }}"
                                                 class="btn btn-sm btn-info text-white me-2" title="Edit">
                                                 <i class="fas fa-edit"></i>

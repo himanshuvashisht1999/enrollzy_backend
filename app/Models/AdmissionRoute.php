@@ -47,8 +47,5 @@ class AdmissionRoute extends Model
         return $this->belongsTo(Course::class);
     }
 
-    public function exam()
-    {
-        return $this->belongsTo(Exam::class);
-    }
+    // exam() (old Exams List) removed 10 Nov 2026
 }

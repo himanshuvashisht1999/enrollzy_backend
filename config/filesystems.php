@@ -32,7 +32,7 @@ return [
 
         'local' => [
             'driver' => 'local',
-            'root' => storage_path('app/private'),
+            'root' => storage_path('app/.private'), // 3 Dec 2026: hidden folder, the live web server (nginx) serves plain storage files by URL but refuses dot folders
             // private files are never served by URL: /storage/... is the public disk (StorageFileController)
             'serve' => false,
             'throw' => false,

@@ -12,39 +12,20 @@
             <h3 class="fw-bold mb-1"><i class="fas fa-book-open text-info me-2"></i>General Ledger Statement</h3>
             <p class="text-muted small mb-0">{{ $report['account']->account_code }} - {{ $report['account']->name }} ({{ strtoupper($report['account']->account_type) }})</p>
         </div>
-        <button class="btn btn-outline-dark btn-sm" onclick="window.print()">
-            <i class="fas fa-print me-1"></i> Print Ledger
-        </button>
     </div>
 
-    <!-- Filter Card -->
-    <div class="card border-0 shadow-sm rounded-3 mb-4">
-        <div class="card-body">
-            <form method="GET" action="{{ route('admin.accounting.reports.general_ledger') }}" class="row g-3 align-items-end">
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold">Select Account (COA)</label>
-                    <select name="account_id" class="form-select">
-                        @foreach($accounts as $acc)
-                            <option value="{{ $acc->id }}" {{ $selectedAccountId == $acc->id ? 'selected' : '' }}>
-                                {{ $acc->account_code }} - {{ $acc->name }} ({{ strtoupper($acc->account_type) }})
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold">From Date</label>
-                    <input type="date" name="from_date" class="form-control" value="{{ $fromDate }}">
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold">To Date</label>
-                    <input type="date" name="to_date" class="form-control" value="{{ $toDate }}">
-                </div>
-                <div class="col-md-2">
-                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-filter me-1"></i> View Ledger</button>
-                </div>
-            </form>
+    <!-- Filter -->
+    @php ob_start(); @endphp
+        <div class="col-md-5">
+            <label class="form-label small fw-bold">Account</label>
+            <select name="account_id" class="form-select">
+                @foreach($accounts as $acc)
+                    <option value="{{ $acc->id }}" {{ $selectedAccountId == $acc->id ? 'selected' : '' }}>{{ $acc->account_code }} - {{ $acc->name }} ({{ strtoupper($acc->account_type) }})</option>
+                @endforeach
+            </select>
         </div>
-    </div>
+    @php $glFields = ob_get_clean(); @endphp
+    @include('admin.accounting.reports._period', ['route' => 'admin.accounting.reports.general_ledger', 'extra' => ['account_id' => $selectedAccountId], 'fieldsHtml' => $glFields])
 
     <!-- Opening Balance Card -->
     <div class="card border-0 shadow-sm rounded-3 mb-4 bg-light">

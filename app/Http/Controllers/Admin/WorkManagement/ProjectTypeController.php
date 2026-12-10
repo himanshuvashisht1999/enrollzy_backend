@@ -37,7 +37,7 @@ class ProjectTypeController extends Controller
                 })
                 ->addColumn('color', function ($row) {
                     $colorName = ucfirst($row->color ?? 'primary');
-                    return '<span class="badge bg-soft-' . ($row->color ?? 'primary') . ' text-' . ($row->color ?? 'primary') . ' border border-' . ($row->color ?? 'primary') . ' px-2 py-1"><i class="fas fa-circle me-1" style="font-size: 8px;"></i> ' . $colorName . '</span>';
+                    return '<span class="badge bg-soft-' . e($row->color ?? 'primary') . ' text-' . e($row->color ?? 'primary') . ' border border-' . e($row->color ?? 'primary') . ' px-2 py-1"><i class="fas fa-circle me-1" style="font-size: 8px;"></i> ' . e($colorName) . '</span>';
                 })
                 ->addColumn('description', function ($row) {
                     return '<span class="text-muted">' . ($row->description ? e(\Illuminate\Support\Str::limit($row->description, 60)) : '<em class="text-secondary small">No description provided</em>') . '</span>';

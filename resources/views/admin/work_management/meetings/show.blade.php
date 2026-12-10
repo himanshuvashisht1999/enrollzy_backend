@@ -14,6 +14,11 @@
             </ol>
         </nav>
         <div class="d-flex gap-2">
+            @if(auth()->user() && auth()->user()->can('work-management-meetings-edit'))
+            <a href="{{ route('admin.work_management.meetings.edit', encrypt($meeting->id)) }}" class="btn btn-outline-primary btn-sm rounded-pill px-3 shadow-sm">
+                <i class="fas fa-edit me-1"></i> Edit Meeting
+            </a>
+            @endif
             <button class="btn btn-warning text-dark btn-sm rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#decisionModal">
                 <i class="fas fa-check-circle me-1"></i> Convert Decision to Task
             </button>
@@ -116,7 +121,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form action="{{ route('admin.work_management.meetings.convert_decision_to_task') }}" method="POST">
+                <form action="{{ route('admin.work_management.meetings.decision_to_task') }}" method="POST">
                     @csrf
                     <input type="hidden" name="meeting_id" value="{{ $meeting->id }}">
 

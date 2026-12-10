@@ -10,7 +10,9 @@
                 <i class="fas fa-arrow-left me-1"></i> Back to Banking
             </a>
             <h3 class="fw-bold mb-1">{{ $bankAccount->account_name }}</h3>
-            <p class="text-muted small mb-0">{{ $bankAccount->bank_name }} &bull; {{ $bankAccount->account_number_masked }}</p>
+            <p class="text-muted small mb-0">{{ $bankAccount->bank_name }} &bull; {{ $bankAccount->account_number_masked }}
+                @if(!$bankAccount->is_active) <span class="badge bg-secondary ms-1">Inactive</span> @endif</p>
+            <a href="{{ route('admin.accounting.banking.edit', $bankAccount->id) }}" class="btn btn-outline-primary btn-sm mt-2"><i class="fas fa-edit me-1"></i> Edit details</a>
         </div>
         <div class="text-end">
             <span class="text-muted small d-block">Current Balance</span>

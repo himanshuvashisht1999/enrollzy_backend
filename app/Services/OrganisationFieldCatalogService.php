@@ -508,6 +508,7 @@ class OrganisationFieldCatalogService
                 'fields' => [
                     ['name' => 'fees', 'label' => 'Annual Tuition Fee Display (₹)'],
                     ['name' => 'total_fees', 'label' => 'Total Course Program Fee (₹)'],
+                    ['name' => 'fee_after_scholarship', 'label' => 'Total Fee After Scholarship (₹)'],
                     ['name' => 'fees_structure', 'label' => 'Detailed Fees Structure Breakdown'],
                     ['name' => 'annual_fee_range', 'label' => 'Annual Fee Range (e.g. ₹1.5L - ₹2.5L)'],
                     ['name' => 'admission_fee', 'label' => 'One-time Admission / Registration Fee (₹)'],

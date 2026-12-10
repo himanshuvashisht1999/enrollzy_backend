@@ -15,6 +15,13 @@
         </div>
         <div class="d-flex gap-2">
             @if($bill->status === 'draft')
+                <a href="{{ route('admin.accounting.bills.edit', $bill->id) }}" class="btn btn-outline-primary btn-sm"><i class="fas fa-edit me-1"></i> Edit draft</a>
+            @endif
+            @php $ezNotes = \App\Services\Accounting\CreditNoteService::notes('VendorBillDebit', $bill->id); @endphp
+            @if($bill->status === 'posted' && $bill->balance_due > 0)
+                <button type="button" class="btn btn-outline-warning btn-sm" data-bs-toggle="modal" data-bs-target="#ezNoteModal"><i class="fas fa-file-invoice me-1"></i> Debit note</button>
+            @endif
+            @if($bill->status === 'draft')
                 <form action="{{ route('admin.accounting.bills.post', $bill->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Post this vendor bill to the General Ledger?');">
                     @csrf
                     <button type="submit" class="btn btn-success btn-sm">
@@ -27,6 +34,11 @@
                     <i class="fas fa-money-bill-wave me-1"></i> Make Payment
                 </button>
             @endif
+            @include('admin.accounting.partials._cancel_delete', [
+                'deleteUrl' => in_array($bill->status, ['draft', 'received'], true) ? route('admin.accounting.bills.destroy', $bill->id) : null,
+                'cancelUrl' => ($bill->status === 'posted' && (float) $bill->paid_amount == 0) ? route('admin.accounting.bills.cancel', $bill->id) : null,
+                'cancelLabel' => 'Cancel Bill',
+            ])
         </div>
     </div>
 
@@ -335,5 +347,27 @@
         </div>
     </div>
 </div>
+@endif
+
+{{-- 28 Nov 2026 (Phase 4): Debit note --}}
+@if($bill->status === 'posted' && $bill->balance_due > 0)
+<div class="modal fade" id="ezNoteModal" tabindex="-1"><div class="modal-dialog"><form method="POST" action="{{ route('admin.accounting.bills.debit_note', $bill->id) }}" class="modal-content">@csrf
+  <div class="modal-header"><h5 class="modal-title">Debit note on {{ $bill->bill_number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    <p class="small text-muted">Takes back part or all of the unpaid amount (₹{{ number_format($bill->balance_due, 2) }}). Income / expense and GST, and TDS, go down in the same proportion.</p>
+    <label class="form-label fw-bold">Amount</label><input type="number" step="0.01" min="0.01" max="{{ $bill->balance_due }}" name="amount" class="form-control mb-2" required>
+    <label class="form-label fw-bold">Date</label><input type="date" name="date" class="form-control mb-2" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" required>
+    <label class="form-label fw-bold">Reason</label><input type="text" name="reason" class="form-control" maxlength="300" required placeholder="e.g. discount agreed, service not given">
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button><button class="btn btn-warning">Post Debit note</button></div>
+</form></div></div>
+@endif
+@if($ezNotes->isNotEmpty())
+<div class="container-fluid px-4 pb-3"><div class="card border-0 shadow-sm rounded-3"><div class="card-body">
+  <h6 class="fw-bold">Debit notes</h6>
+  <table class="table table-sm small mb-0"><thead><tr><th>Date</th><th>Number</th><th>Details</th><th class="text-end">Amount</th></tr></thead><tbody>
+  @foreach($ezNotes as $n)<tr><td>{{ \Carbon\Carbon::parse($n->transaction_date)->format('d M Y') }}</td><td class="font-monospace">{{ $n->transaction_number }}</td><td>{{ $n->description }}</td><td class="text-end">₹{{ number_format($n->total_amount, 2) }}</td></tr>@endforeach
+  </tbody></table>
+</div></div></div>
 @endif
 @endsection

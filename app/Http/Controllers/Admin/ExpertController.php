@@ -116,9 +116,10 @@ class ExpertController extends Controller
         }
         
         // Experts list: only known choices (expertise from the managed list, incl. hidden ones an expert already has; LEVELS, CONSULTATION)
-        foreach (['expertise_areas' => \App\Models\ExpertiseArea::pluck('name')->all(), 'levels' => Expert::LEVELS, 'session_modes' => Expert::CONSULTATION] as $field => $allowed) {
+        foreach (['expertise_areas' => \App\Models\ExpertiseArea::allLabels(), 'levels' => Expert::LEVELS, 'session_modes' => Expert::CONSULTATION] as $field => $allowed) {
             $data[$field] = array_values(array_intersect($allowed, (array) $request->input($field, [])));
         }
+        $data['expertise_areas'] = \App\Models\ExpertiseArea::oneMain($data['expertise_areas']);   // 25 Nov 2026: one main area + its sub-categories
         $data['free_intro_minutes'] = max(5, min(60, (int) $request->input('free_intro_minutes', 15) ?: 15));
 
         // Career pages: the career categories and classes the expert advises on (empty: all)
@@ -229,9 +230,10 @@ class ExpertController extends Controller
         }
 
         // Experts list: only known choices (expertise from the managed list, incl. hidden ones an expert already has; LEVELS, CONSULTATION)
-        foreach (['expertise_areas' => \App\Models\ExpertiseArea::pluck('name')->all(), 'levels' => Expert::LEVELS, 'session_modes' => Expert::CONSULTATION] as $field => $allowed) {
+        foreach (['expertise_areas' => \App\Models\ExpertiseArea::allLabels(), 'levels' => Expert::LEVELS, 'session_modes' => Expert::CONSULTATION] as $field => $allowed) {
             $data[$field] = array_values(array_intersect($allowed, (array) $request->input($field, [])));
         }
+        $data['expertise_areas'] = \App\Models\ExpertiseArea::oneMain($data['expertise_areas']);   // 25 Nov 2026: one main area + its sub-categories
         $data['free_intro_minutes'] = max(5, min(60, (int) $request->input('free_intro_minutes', 15) ?: 15));
 
         // Career pages: the career categories and classes the expert advises on (empty: all)
@@ -250,22 +252,22 @@ class ExpertController extends Controller
     /**
      * Remove the specified resource from storage.
      */
+    /**
+     * 3 Dec 2026 (owner): experts are never deleted (deleting left approved applicants without their expert dashboard,
+     * bookings and payouts without an expert). Take them off the website with Unpublish, or set them Inactive.
+     */
     public function destroy(Expert $expert)
     {
-        // deleting would also delete their payouts (and orphan their bookings): keep the money history
-        $bookings = $expert->bookings()->withTrashed()->count();
-        $payouts = $expert->payouts()->count();
-        if ($bookings || $payouts) {
-            return redirect()->route('experts.index')->with('error', "{$expert->name} has {$bookings} booking(s) and {$payouts} payout(s), so they cannot be deleted. Set their status to Inactive instead.");
-        }
+        return redirect()->route('experts.index')->with('error', "Experts are not deleted. Use Unpublish to take {$expert->name} off the website (their expert dashboard keeps working), or set the status to Inactive.");
+    }
 
-        if ($expert->img && File::exists(public_path($expert->img))) {
-            File::delete(public_path($expert->img));
-        }
-
-        $expert->delete();
-
-        return redirect()->route('experts.index')->with('success', 'Expert deleted successfully.');
+    /** 3 Dec 2026 (owner): publish on the website (profile Public) or unpublish (Private: hidden from students, dashboard still works) */
+    public function visibility(Request $request, Expert $expert)
+    {
+        $publish = $request->input('to') === 'public';
+        $expert->update(['profile_visibility' => $publish ? 'Public' : 'Private']);
+        $note = $publish && strtolower((string) $expert->status) !== 'active' ? ' It shows on the website once the status is Active.' : '';
+        return back()->with('success', $expert->name . ($publish ? ' is published on the website.' : ' is unpublished: hidden from students; their expert dashboard keeps working.') . $note);
     }
     public function updateCommission(Request $request, Expert $expert)
     {

@@ -146,6 +146,17 @@
                                 </div>
                             </div>
 
+                            {{-- 29 Nov 2026: card design --}}
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Card Design</label>
+                                <select name="theme_style" class="form-select">
+                                    <option value="curved_gold" {{ !in_array(old('theme_style', $card->theme_style ?: 'curved_gold'), ['plain', 'clean'], true) ? 'selected' : '' }}>Design 1: with background picture</option>
+                                    <option value="plain" {{ old('theme_style', $card->theme_style) === 'plain' ? 'selected' : '' }}>Design 2: minimal (contact list)</option>
+                                    <option value="clean" {{ old('theme_style', $card->theme_style) === 'clean' ? 'selected' : '' }}>Design 3: white, no background</option>
+                                </select>
+                                <div class="form-text small">Preview any design without saving: add <code>?design=picture</code>, <code>?design=plain</code> or <code>?design=clean</code> to the card link.</div>
+                            </div>
+
                             <div class="col-md-12">
                                 <label class="form-label fw-semibold">Custom QR Code Image (Optional)</label>
                                 <input type="file" name="qr_code_custom_image" class="form-control" accept="image/*">

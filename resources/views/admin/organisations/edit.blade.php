@@ -3,6 +3,7 @@
 @section('content')
 <div class="container-fluid">
     @include('admin.partials.org_breadcrumb', ['bcOrg' => $organisation, 'bcHere' => 'organisation'])
+    @include('admin.listing-claims._owners', ['ownersOrgId' => $organisation->id])
     <div class="row">
         <div class="col-12">
             <div class="card">
@@ -20,6 +21,7 @@
                         @endphp
                         <a href="{{ route('admin.organisations.campuses.index', $organisation->id) }}" id="btnManageCampuses" class="btn btn-info btn-sm me-2" style="{{ $isELearning ? 'display: none;' : '' }}">Manage Campuses</a>
                         @can('quality-browse')<a href="{{ route('admin.quality.entity', ['organisation', $organisation->id]) }}" class="btn btn-outline-primary btn-sm me-2"><i class="fas fa-medal me-1"></i> Rankings & Accreditation</a>@endcan
+                        @if(\Illuminate\Support\Facades\Route::has('admin.agreements.organisation'))@can('organisation-agreements-browse')<a href="{{ route('admin.agreements.organisation', $organisation->id) }}" class="btn btn-outline-dark btn-sm me-2" title="Official use only"><i class="fas fa-file-signature me-1"></i> Agreements & MOUs</a>@endcan @endif {{-- 4 Dec 2026 --}}
                         <a href="{{ route('admin.organisations.index') }}" class="btn btn-secondary btn-sm">Back</a>
                     </div>
                 </div>
@@ -123,6 +125,17 @@
                                     <option value="1" {{ old('is_top', $organisation->is_top ?? 0) == 1 ? 'selected' : '' }}>Yes (Top Institution)</option>
                                 </select>
                             </div>
+
+                            @if(\Illuminate\Support\Facades\Schema::hasColumn('organisations', 'is_online_partner'))
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Enrollzy online admission partner?</label>
+                                <select name="is_online_partner" id="is_online_partner" class="form-select">
+                                    <option value="0" {{ old('is_online_partner', $organisation->is_online_partner ?? 0) == 0 ? 'selected' : '' }}>No</option>
+                                    <option value="1" {{ old('is_online_partner', $organisation->is_online_partner ?? 0) == 1 ? 'selected' : '' }}>Yes (partner: shown first on Online Degrees)</option>
+                                </select>
+                                <small class="text-muted">Partner universities come first on enrollzy.com/online-degrees, with a "Partner university" badge.</small>
+                            </div>
+                            @endif
 
                             <div class="col-md-12">
                                 <label class="form-label fw-bold">Core Values</label>
@@ -1686,6 +1699,9 @@
 
         $('#is_top').on('change', function() {
             directAutosave('is_top', $(this).val());
+        });
+        $('#is_online_partner').on('change', function() {
+            directAutosave('is_online_partner', $(this).val());
         });
 
         // Feature: Counselling/Regulatory Body Sync & Jurisdiction

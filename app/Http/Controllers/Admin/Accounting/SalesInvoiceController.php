@@ -21,6 +21,9 @@ class SalesInvoiceController extends Controller
     protected InvoicePostingService $invoicePostingService;
     protected AccountingEngineService $engine;
 
+    /** 28 Nov 2026 (Phase 4): the draft being edited (update() reuses store()). */
+    private ?SalesInvoice $editing = null;
+
     public function __construct(InvoicePostingService $invoicePostingService, AccountingEngineService $engine)
     {
         $this->invoicePostingService = $invoicePostingService;
@@ -29,6 +32,7 @@ class SalesInvoiceController extends Controller
 
     public function index(Request $request)
     {
+        \App\Support\Accounting\AccountingSettings::markOverdue(); // 24 Nov 2026: overdue was never set before
         $query = SalesInvoice::with(['party', 'creator', 'poster']);
 
         if ($request->filled('status')) {
@@ -90,13 +94,32 @@ class SalesInvoiceController extends Controller
             'items.*.revenue_account_id' => 'nullable|exists:chart_of_accounts,id',
         ]);
 
+        // 24 Nov 2026: income lines must use revenue accounts and GST rates (not TDS rates)
+        foreach ($validated['items'] as $i => $item) {
+            if (!empty($item['revenue_account_id']) && !ChartOfAccount::whereKey($item['revenue_account_id'])->where('account_type', 'revenue')->where('is_active', true)->exists()) {
+                return back()->withInput()->with('error', 'Line ' . ($i + 1) . ': please pick an active revenue (income) account.');
+            }
+            if (!empty($item['tax_rate_id']) && !TaxRate::whereKey($item['tax_rate_id'])->where('tax_type', 'gst')->exists()) {
+                return back()->withInput()->with('error', 'Line ' . ($i + 1) . ': please pick a GST rate.');
+            }
+        }
+
         $invoice = DB::transaction(function () use ($request, $validated) {
             $party = Party::findOrFail($validated['party_id']);
-            $invoiceNumber = $this->engine->generateNumber('INV', 'sales_invoices', 'invoice_number');
+            $invoiceNumber = $this->editing ? $this->editing->invoice_number : $this->engine->generateNumber('INV', 'sales_invoices', 'invoice_number');
             $adminId = Auth::guard('admin')->id() ?? 1;
 
-            $companyStateCode = config('app.company_state_code', '07'); // Default 07 Delhi
-            $customerStateCode = $party->state_code ?? '07';
+            // 24 Nov 2026 (Phase 3): company state from Accounting settings (or the company GSTIN), customer state from
+            // their state code (or GSTIN). GST is refused when either is unknown, instead of assuming Delhi.
+            $companyStateCode = \App\Support\Accounting\AccountingSettings::companyStateCode();
+            $customerStateCode = \App\Support\Accounting\AccountingSettings::partyStateCode($party);
+            $hasGst = collect($validated['items'])->contains(fn ($i) => !empty($i['tax_rate_id']));
+            if ($hasGst && !$companyStateCode) {
+                throw new \Illuminate\Http\Exceptions\HttpResponseException(back()->withInput()->with('error', "Set the company's GST state in Accounting > Settings first."));
+            }
+            if ($hasGst && !$customerStateCode) {
+                throw new \Illuminate\Http\Exceptions\HttpResponseException(back()->withInput()->with('error', "Add {$party->name}'s state code or GSTIN first, so CGST+SGST or IGST can be worked out."));
+            }
             $isInterState = ($customerStateCode !== $companyStateCode);
 
             $subtotal = 0.00;
@@ -163,7 +186,7 @@ class SalesInvoiceController extends Controller
 
             $grandTotal = $subtotal + $totalTax;
 
-            $salesInvoice = SalesInvoice::create([
+            $salesInvoiceData = [
                 'invoice_number' => $invoiceNumber,
                 'party_id' => $party->id,
                 'invoice_date' => $validated['invoice_date'],
@@ -184,7 +207,18 @@ class SalesInvoiceController extends Controller
                 'notes' => $validated['notes'] ?? null,
                 'terms' => $validated['terms'] ?? null,
                 'created_by' => $adminId,
-            ]);
+            ];
+            if ($this->editing) {
+                $salesInvoice = SalesInvoice::whereKey($this->editing->id)->lockForUpdate()->firstOrFail();
+                if ($salesInvoice->status !== 'draft') {
+                    throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect()->route('admin.accounting.invoices.show', $salesInvoice->id)->with('error', 'Only drafts can be edited.'));
+                }
+                unset($salesInvoiceData['created_by']);
+                $salesInvoice->update($salesInvoiceData);
+                $salesInvoice->items()->delete();
+            } else {
+                $salesInvoice = SalesInvoice::create($salesInvoiceData);
+            }
 
             foreach ($itemsData as $itemData) {
                 $salesInvoice->items()->create($itemData);
@@ -198,7 +232,7 @@ class SalesInvoiceController extends Controller
         });
 
         return redirect()->route('admin.accounting.invoices.show', $invoice->id)
-            ->with('success', 'Sales Invoice created successfully.');
+            ->with('success', $this->editing ? 'Invoice ' . $invoice->invoice_number . ' updated.' : 'Sales Invoice created successfully.');
     }
 
     public function show($id)
@@ -227,6 +261,11 @@ class SalesInvoiceController extends Controller
     {
         $invoice = SalesInvoice::findOrFail($id);
 
+        // 24 Nov 2026: payments only on posted invoices (a draft has no receivable yet)
+        if ($invoice->status !== 'posted') {
+            return redirect()->back()->with('error', "Invoice {$invoice->invoice_number} is not posted yet. Post it first, then record the payment.");
+        }
+
         $validated = $request->validate([
             'bank_account_id' => 'required|exists:bank_accounts,id',
             'payment_date' => 'required|date',
@@ -236,6 +275,20 @@ class SalesInvoiceController extends Controller
             'reference_number' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
         ]);
+
+        // 24 Nov 2026 (Phase 3): a payment can't be dated before its invoice
+        if ($validated['payment_date'] < $invoice->invoice_date->toDateString()) {
+            return redirect()->back()->withInput()->with('error', 'The payment date is before the invoice date (' . $invoice->invoice_date->format('d M Y') . ').');
+        }
+
+        $settled = round((float) $validated['amount'] + (float) ($validated['tds_deducted'] ?? 0) + (float) ($validated['discount_allowed'] ?? 0), 2);
+        if ($settled > round((float) $invoice->balance_due, 2)) {
+            return redirect()->back()->withInput()->with('error', 'Amount + TDS + discount (₹' . number_format($settled, 2) . ') is more than the ₹' . number_format((float) $invoice->balance_due, 2) . ' still due.');
+        }
+
+        if (!BankAccount::whereKey($validated['bank_account_id'])->where('is_active', true)->exists()) {
+            return redirect()->back()->withInput()->with('error', 'That bank account is inactive. Please pick an active one.');
+        }
 
         try {
             $this->invoicePostingService->recordPaymentReceipt([
@@ -258,9 +311,87 @@ class SalesInvoiceController extends Controller
         }
     }
 
+    /**
+     * 24 Nov 2026 (Phase 3): delete a draft, or cancel a posted invoice that has no payments (its entry is reversed).
+     */
+    public function destroy($id)
+    {
+        $invoice = SalesInvoice::findOrFail($id);
+        if ($invoice->status !== 'draft') {
+            return redirect()->back()->with('error', 'Only draft invoices can be deleted. Use Cancel for a posted invoice.');
+        }
+        DB::transaction(function () use ($invoice) {
+            $invoice->items()->delete();
+            $invoice->delete();
+        });
+        return redirect()->route('admin.accounting.invoices.index')->with('success', "Draft invoice {$invoice->invoice_number} deleted.");
+    }
+
+    public function cancel(Request $request, $id)
+    {
+        $reason = mb_substr(trim((string) $request->input('reason')), 0, 500) ?: 'Cancelled';
+        try {
+            DB::transaction(function () use ($id, $reason) {
+                $invoice = SalesInvoice::whereKey($id)->lockForUpdate()->firstOrFail();
+                if (\App\Services\Accounting\CreditNoteService::notes('SalesInvoiceCredit', $invoice->id)->isNotEmpty()) {
+                    throw new Exception('This invoice has a credit note, so it cannot be cancelled as a whole. Issue a credit note for the rest instead.');
+                }
+                if ($invoice->status !== 'posted' || !$invoice->transaction) {
+                    throw new Exception('Only posted invoices can be cancelled.');
+                }
+                if ((float) $invoice->paid_amount > 0 || $invoice->paymentAllocations()->exists()) {
+                    throw new Exception('This invoice already has payments, so it cannot be cancelled.');
+                }
+                $this->engine->reverseTransaction($invoice->transaction, "Invoice {$invoice->invoice_number} cancelled: {$reason}", true);
+                $invoice->update([
+                    'status' => 'cancelled',
+                    'balance_due' => 0,
+                    'payment_status' => 'unpaid',
+                    'notes' => trim(($invoice->notes ? $invoice->notes . "\n" : '') . 'Cancelled ' . now()->format('d M Y') . ': ' . $reason),
+                ]);
+            });
+        } catch (Exception $e) {
+            return redirect()->back()->with('error', 'Cancel failed: ' . $e->getMessage());
+        }
+        return redirect()->back()->with('success', 'Invoice cancelled. Its entry was reversed, so the books are as before.');
+    }
+
+    /** 28 Nov 2026 (Phase 4): drafts can be edited (same form, filled in). Posted documents are cancelled and entered again. */
+    public function edit($id)
+    {
+        $doc = SalesInvoice::with('items')->findOrFail($id);
+        if ($doc->status !== 'draft') {
+            return redirect()->route('admin.accounting.invoices.show', $id)->with('error', 'Only drafts can be edited. Cancel a posted document and enter the correct one.');
+        }
+        $view = $this->create();
+        return $view->with('draft', $doc)->with('nextInvoiceNumber', $doc->invoice_number);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $doc = SalesInvoice::findOrFail($id);
+        if ($doc->status !== 'draft') {
+            return redirect()->route('admin.accounting.invoices.show', $id)->with('error', 'Only drafts can be edited.');
+        }
+        $this->editing = $doc;
+        return $this->store($request);
+    }
+
     public function print($id)
     {
         $invoice = SalesInvoice::with(['party', 'items.taxRate'])->findOrFail($id);
         return view('admin.accounting.invoices.print', compact('invoice'));
+    }
+
+    /** 28 Nov 2026 (Phase 4): Credit note for part or all of the unpaid amount. */
+    public function creditNote(Request $request, $id)
+    {
+        $v = $request->validate(['amount' => 'required|numeric|min:0.01', 'reason' => 'required|string|max:300', 'date' => 'required|date|before_or_equal:today']);
+        try {
+            $t = app(\App\Services\Accounting\CreditNoteService::class)->creditInvoice((int) $id, (float) $v['amount'], $v['reason'], $v['date']);
+        } catch (Exception $e) {
+            return redirect()->back()->with('error', 'Credit note failed: ' . $e->getMessage());
+        }
+        return redirect()->back()->with('success', "Credit note {$t->transaction_number} posted.");
     }
 }

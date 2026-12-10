@@ -3,15 +3,34 @@
 @section('title', 'Parties Master (Customers, Vendors, Founders, Investors)')
 
 @section('content')
+@php
+    // 29 Nov 2026: Accounting > Vendors opens this list with ?type=vendor; add / view / edit then come back to it
+    $vendorsView = request('type') === 'vendor';
+    $ret = $vendorsView ? ['return' => 'vendors'] : [];
+@endphp
 <div class="container-fluid px-4 py-3">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
-            <h3 class="fw-bold mb-1"><i class="fas fa-address-book text-success me-2"></i>Parties Directory</h3>
-            <p class="text-muted small mb-0">Unified Contact & Legal Master for Customers, Vendors, Founders, and Investors</p>
+            @if($vendorsView)
+                <h3 class="fw-bold mb-1"><i class="fas fa-truck text-danger me-2"></i>Vendors</h3>
+                <p class="text-muted small mb-0">Suppliers, agencies and contractors we pay. Vendor bills and expenses are booked against them.</p>
+            @else
+                <h3 class="fw-bold mb-1"><i class="fas fa-address-book text-success me-2"></i>Parties Directory</h3>
+                <p class="text-muted small mb-0">Unified Contact & Legal Master for Customers, Vendors, Founders, and Investors</p>
+            @endif
         </div>
-        <a href="{{ route('admin.accounting.parties.create') }}" class="btn btn-primary btn-sm">
-            <i class="fas fa-user-plus me-1"></i> Add Party
-        </a>
+        @if($vendorsView)
+            <div class="d-flex gap-2">
+                <a href="{{ route('admin.accounting.vendor_types.index') }}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-tags me-1"></i> Vendor Types</a>
+                <a href="{{ route('admin.accounting.parties.create', ['type' => 'vendor', 'return' => 'vendors']) }}" class="btn btn-primary btn-sm">
+                    <i class="fas fa-plus me-1"></i> Add Vendor
+                </a>
+            </div>
+        @else
+            <a href="{{ route('admin.accounting.parties.create') }}" class="btn btn-primary btn-sm">
+                <i class="fas fa-user-plus me-1"></i> Add Party
+            </a>
+        @endif
     </div>
 
     @if(session('success'))
@@ -41,14 +60,25 @@
                         <option value="">All Types</option>
                         <option value="customer" {{ request('type') == 'customer' ? 'selected' : '' }}>Customer (Clients/Institutes)</option>
                         <option value="vendor" {{ request('type') == 'vendor' ? 'selected' : '' }}>Vendor (Suppliers/Agencies)</option>
-                        <option value="founder" {{ request('type') == 'founder' ? 'selected' : '' }}>Founder</option>
-                        <option value="investor" {{ request('type') == 'investor' ? 'selected' : '' }}>Investor</option>
+                        <option value="founder" {{ request('type') == 'founder' ? 'selected' : '' }}>Founder (shareholder)</option>
+                        <option value="investor" {{ request('type') == 'investor' ? 'selected' : '' }}>Investor (shareholder)</option>
                         <option value="employee" {{ request('type') == 'employee' ? 'selected' : '' }}>Employee / Staff</option>
                     </select>
                 </div>
-                <div class="col-md-3 d-flex gap-2">
+                @if($vendorsView)
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">Vendor Type</label>
+                    <select name="vendor_type" class="form-select">
+                        <option value="">All vendor types</option>
+                        @foreach($vendorTypes as $vt)
+                            <option value="{{ $vt->id }}" {{ (string) request('vendor_type') === (string) $vt->id ? 'selected' : '' }}>{{ $vt->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                @endif
+                <div class="col-md-2 d-flex gap-2">
                     <button type="submit" class="btn btn-primary w-100"><i class="fas fa-filter me-1"></i> Filter</button>
-                    <a href="{{ route('admin.accounting.parties.index') }}" class="btn btn-outline-secondary"><i class="fas fa-redo"></i></a>
+                    <a href="{{ $vendorsView ? route('admin.accounting.parties.index', ['type' => 'vendor']) : route('admin.accounting.parties.index') }}" class="btn btn-outline-secondary"><i class="fas fa-redo"></i></a>
                 </div>
             </form>
         </div>
@@ -74,11 +104,14 @@
                         @forelse($parties as $party)
                             <tr>
                                 <td>
-                                    <a href="{{ route('admin.accounting.parties.show', $party->id) }}" class="fw-bold text-dark text-decoration-none">
+                                    <a href="{{ route('admin.accounting.parties.show', [$party->id] + $ret) }}" class="fw-bold text-dark text-decoration-none">
                                         {{ $party->name }}
                                     </a>
                                     @if($party->legal_name && $party->legal_name !== $party->name)
                                         <div class="small text-muted">{{ $party->legal_name }}</div>
+                                    @endif
+                                    @if($party->is_vendor && $party->vendorType)
+                                        <span class="badge bg-light text-dark border small"><i class="fas fa-tag me-1 text-danger"></i>{{ $party->vendorType->name }}</span>
                                     @endif
                                     <div class="small text-muted">
                                         @if($party->email) <i class="fas fa-envelope me-1"></i>{{ $party->email }} @endif
@@ -119,10 +152,10 @@
                                 </td>
                                 <td class="text-center">
                                     <div class="btn-group btn-group-sm">
-                                        <a href="{{ route('admin.accounting.parties.show', $party->id) }}" class="btn btn-outline-secondary" title="View Statement">
+                                        <a href="{{ route('admin.accounting.parties.show', [$party->id] + $ret) }}" class="btn btn-outline-secondary" title="View Statement">
                                             <i class="fas fa-eye"></i>
                                         </a>
-                                        <a href="{{ route('admin.accounting.parties.edit', $party->id) }}" class="btn btn-outline-primary" title="Edit">
+                                        <a href="{{ route('admin.accounting.parties.edit', [$party->id] + $ret) }}" class="btn btn-outline-primary" title="Edit">
                                             <i class="fas fa-edit"></i>
                                         </a>
                                         <form action="{{ route('admin.accounting.parties.destroy', $party->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this party?');">

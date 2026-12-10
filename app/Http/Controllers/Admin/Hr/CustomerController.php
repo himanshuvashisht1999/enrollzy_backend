@@ -35,6 +35,7 @@ class CustomerController extends Controller implements HasMiddleware
     {
         if ($request->ajax()) {
             $data = Customer::with('category');
+            \App\Support\Leads\LeadAccess::scope($data); // 28 Nov 2026 (Lead Hub): only the lead pools given to this staff member
 
             if (!$request->filled('filter_name') && !$request->filled('filter_phone')) {
                 $data->whereRaw('1 = 0');
@@ -43,7 +44,10 @@ class CustomerController extends Controller implements HasMiddleware
                     $data->where('name', $request->filter_name);
                 }
                 if ($request->filled('filter_phone')) {
-                    $data->where('phone', $request->filter_phone);
+                    // any way of writing the number finds the student (stored as 10 digits, App\Support\Phone)
+                    $ten = \App\Support\Phone::ten($request->filter_phone);
+                    $v = $ten ? \App\Support\Phone::variants($ten) : [$request->filter_phone];
+                    $data->where(fn ($q) => $q->whereIn('phone', $v)->orWhereIn('mobile', $v));
                 }
             }
 
@@ -111,8 +115,19 @@ class CustomerController extends Controller implements HasMiddleware
             return redirect()->back()->with('error', $validator->errors()->first())->withInput();
         }
 
+        // 28 Nov 2026: one phone format (10 digits) and never two students with the same number
+        $ten = \App\Support\Phone::ten($request->phone);
+        if (!$ten) {
+            return redirect()->back()->with('error', 'Please enter a valid 10-digit mobile number.')->withInput();
+        }
+        if ($dup = \App\Support\Phone::owner($ten)) {
+            return redirect()->back()->with('error', 'This number already belongs to ' . ($dup->name ?: 'a student') . ' (customer #' . $dup->id . '). Search it instead of adding it again.')->withInput();
+        }
+
         try {
             $data = $request->all();
+            $data['phone'] = $ten;
+            $data['mobile'] = $ten;
             $data['organization_id'] = auth()->user()->organization_id;
             $data['role'] = 'user';
             $data['status'] = $request->status ?? 'active';
@@ -280,6 +295,17 @@ class CustomerController extends Controller implements HasMiddleware
                 $data['name'] = $customer->name;
                 $data['phone'] = $customer->phone;
                 $data['email'] = $customer->email;
+            } else {
+                // 28 Nov 2026: one phone format (10 digits) and never two students with the same number
+                $ten = \App\Support\Phone::ten($data['phone'] ?? null);
+                if (!$ten) {
+                    return redirect()->back()->with('error', 'Please enter a valid 10-digit mobile number.')->withInput();
+                }
+                if ($dup = \App\Support\Phone::owner($ten, (int) $customer->id)) {
+                    return redirect()->back()->with('error', 'This number already belongs to ' . ($dup->name ?: 'another student') . ' (customer #' . $dup->id . ').')->withInput();
+                }
+                $data['phone'] = $ten;
+                $data['mobile'] = $ten;
             }
 
             if (($data['sibling_enrolled'] ?? '0') != '1') {

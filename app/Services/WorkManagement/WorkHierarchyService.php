@@ -52,12 +52,8 @@ class WorkHierarchyService
         $hasReports = Admin::where('manager_id', $user->id)->exists();
         if ($hasReports) return true;
 
-        // Check role title containing manager / lead / head / supervisor
-        $role = strtolower(trim($user->role ?? ''));
-        if (str_contains($role, 'manager') || str_contains($role, 'leader') || str_contains($role, 'lead') || str_contains($role, 'head') || str_contains($role, 'supervisor')) {
-            return true;
-        }
-
+        // A role name alone ("Lead Generation", "Head Office Caller"...) no longer makes someone a leader (23 Nov 2026):
+        // only leading a team or having staff report to you does.
         return false;
     }
 
@@ -206,6 +202,13 @@ class WorkHierarchyService
             return $query;
         }
 
+        // Tier 3: regular staff -> only their own work (decided 23 Nov 2026), not every task of a project they touch
+        if (!self::isTeamLeader($user)) {
+            $ids = self::ownTaskIds($user);
+            return $query->whereIn('tasks.id', $ids ?: [0]);
+        }
+
+        // Tier 2: team leaders / managers -> their reporting line, their teams and the whole of those projects
         $userId = $user->id;
         $subordinateIds = self::getSubordinateUserIds($user);
         $ledTeamIds = self::getLedTeamIds($user);
@@ -250,6 +253,48 @@ class WorkHierarchyService
                 $q->orWhereIn('tasks.team_id', $ledTeamIds);
             }
         });
+    }
+
+    /**
+     * Task ids a regular staff member may see: their own work only.
+     * - assigned to them (now or before), created or delegated by/to them, or assigned to a team they belong to;
+     * - the main task above a subtask of theirs, and the subtasks under their own tasks;
+     * - tasks theirs depend on (so they can see why they are blocked).
+     */
+    public static function ownTaskIds($user): array
+    {
+        static $cache = [];
+        $uid = (int) $user->id;
+        if (isset($cache[$uid])) return $cache[$uid];
+
+        $teamIds = self::getUserTeamIds($user);
+
+        $direct = Tasks::query()->where(function ($q) use ($uid) {
+            $q->where('tasks.assigned_to', $uid)
+              ->orWhereRaw('FIND_IN_SET(?, tasks.assigned_to)', [$uid])
+              ->orWhere('tasks.created_by', $uid)
+              ->orWhere('tasks.staff_id', $uid)
+              ->orWhereHas('assignees', function ($a) use ($uid) {
+                  $a->where('task_assignees.user_id', $uid)->orWhere('task_assignees.assigned_by', $uid);
+              })
+              ->orWhereHas('delegations', function ($d) use ($uid) {
+                  $d->where('task_delegations.from_user_id', $uid)->orWhere('task_delegations.to_user_id', $uid);
+              });
+        })->pluck('id')->map(fn ($v) => (int) $v)->all();
+
+        $team = [];
+        if ($teamIds) {
+            $team = Tasks::whereHas('activeAssignees', function ($a) use ($teamIds) {
+                $a->whereNull('task_assignees.user_id')->whereIn('task_assignees.team_id', $teamIds);
+            })->pluck('id')->map(fn ($v) => (int) $v)->all();
+        }
+
+        $children = $direct ? Tasks::whereIn('parent_task_id', $direct)->pluck('id')->map(fn ($v) => (int) $v)->all() : [];
+        $parents = $direct ? Tasks::whereIn('id', $direct)->whereNotNull('parent_task_id')->pluck('parent_task_id')->map(fn ($v) => (int) $v)->all() : [];
+        $mine = array_merge($direct, $team);
+        $prereqs = $mine ? \App\Models\TaskDependency::whereIn('task_id', $mine)->pluck('depends_on_task_id')->map(fn ($v) => (int) $v)->all() : [];
+
+        return $cache[$uid] = array_values(array_unique(array_merge($direct, $team, $children, $parents, $prereqs)));
     }
 
     /**
@@ -336,6 +381,17 @@ class WorkHierarchyService
             return $query;
         }
 
+        // regular staff: only meetings they created or take part in (not every meeting of a project)
+        if (!self::isTeamLeader($user)) {
+            $uid = (int) $user->id;
+            return $query->where(function ($q) use ($uid) {
+                $q->where('meetings.created_by', $uid)
+                  ->orWhereHas('participants', function ($pq) use ($uid) {
+                      $pq->where('meeting_participants.user_id', $uid);
+                  });
+            });
+        }
+
         $userId = $user->id;
         $subordinateIds = self::getSubordinateUserIds($user);
 
@@ -356,7 +412,8 @@ class WorkHierarchyService
     public static function getVisibleStaffQuery($user = null)
     {
         $user = $user ?: auth()->user();
-        $query = Admin::where('status', 'active');
+        // work columns only: these lists go into pages and forms, never salary, date of birth, address or documents
+        $query = Admin::where('status', 'active')->select(\App\Support\WorkManagement\WorkAccess::STAFF_COLUMNS);
 
         if (!$user) return $query;
 

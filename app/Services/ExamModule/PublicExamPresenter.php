@@ -233,6 +233,8 @@ class PublicExamPresenter
             'eligibility' => [], 'pattern' => [], 'syllabus' => [], 'fees' => [], 'documents' => [], 'faqs' => [], 'papers' => [], 'centres' => [], 'extra' => [],
             'counsellings' => $this->cns->examCounsellings($exam->id),
             'last_verified_at' => null,
+            // 27 Nov 2026: official notices found by the Official Site Watcher (shown under "Latest official updates")
+            'official_updates' => \App\Services\ExamModule\Watcher\Watcher::officialUpdates('exam', (int) $exam->id),
         ];
 
         if ($cycle) {

@@ -9,7 +9,6 @@ use App\Models\OrganisationSchoolCourse;
 use App\Models\Course;
 use App\Models\OrganisationCourseDocument;
 use Illuminate\Support\Str;
-use App\Models\Exam; // Import Exam
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -23,7 +22,7 @@ class OrganisationCourseController extends Controller
 
         $organisation = Organisation::with('organisationType')->findOrFail($organisationId);
 
-        $query = $organisation->courses()->with(['course', 'campus', 'department', 'entranceExam'])->orderBy('sort_order', 'asc');
+        $query = $organisation->courses()->with(['course', 'campus', 'department'])->orderBy('sort_order', 'asc');
 
         if ($campusId) {
             $query->where('campus_id', $campusId);
@@ -63,13 +62,9 @@ class OrganisationCourseController extends Controller
         $departments = $organisation->departments()->with('campus')->where('status', 'Active')->get();
 
         // Master Data for School/Institute
-        $examCategories = Exam::whereNotNull('exam_category')->get()
-            ->pluck('exam_category')
-            ->flatten()
-            ->unique()
-            ->filter()
-            ->values();
-        $exams = Exam::select('id', 'name', 'exam_category')->orderBy('name')->get();
+        // entrance exams come from the Exam Module (values "exm:{id}"); the old Exams List is retired (10 Nov 2026)
+        $exams = \App\Models\ExamModule\Exam::pickListWithCategories();
+        $examCategories = $exams->pluck('exam_category')->flatten()->unique()->filter()->sort()->values();
         $academicClasses = \App\Models\AcademicClass::where('status', 1)->orderBy('sort_order', 'asc')->orderBy('id', 'asc')->get();
 
         return view('admin.organisation-courses.create', compact(
@@ -103,6 +98,7 @@ class OrganisationCourseController extends Controller
             'entrance_exam_category' => 'nullable|string|max:255',
             'specialization_ids' => 'nullable|array',
             'total_fees' => 'nullable|numeric',
+            'fee_after_scholarship' => 'nullable|numeric|min:0',
             'program_level_id' => 'nullable|exists:program_levels,id',
             'stream_offered_id' => 'nullable|exists:stream_offereds,id',
             'discipline_id' => 'nullable|exists:disciplines,id',
@@ -225,13 +221,9 @@ class OrganisationCourseController extends Controller
         $campuses = $organisation->campuses()->where('status', true)->get();
         $departments = $organisation->departments()->with('campus')->where('status', 'Active')->get();
 
-        $examCategories = Exam::whereNotNull('exam_category')->get()
-            ->pluck('exam_category')
-            ->flatten()
-            ->unique()
-            ->filter()
-            ->values();
-        $exams = Exam::select('id', 'name', 'exam_category')->orderBy('name')->get();
+        // entrance exams come from the Exam Module (values "exm:{id}"); the old Exams List is retired (10 Nov 2026)
+        $exams = \App\Models\ExamModule\Exam::pickListWithCategories();
+        $examCategories = $exams->pluck('exam_category')->flatten()->unique()->filter()->sort()->values();
 
         $campusId = $request->query('campus_id');
         $departmentId = $request->query('department_id');
@@ -269,6 +261,7 @@ class OrganisationCourseController extends Controller
             'entrance_exam_category' => 'nullable|string|max:255',
             'specialization_ids' => 'nullable|array',
             'total_fees' => 'nullable|numeric',
+            'fee_after_scholarship' => 'nullable|numeric|min:0',
             'program_level_id' => 'nullable|exists:program_levels,id',
             'stream_offered_id' => 'nullable|exists:stream_offereds,id',
             'discipline_id' => 'nullable|exists:disciplines,id',
@@ -375,6 +368,12 @@ class OrganisationCourseController extends Controller
         $organisationCourse->update($data);
         $this->syncDocuments($request, $organisationCourse);
         if ($typeId == 3) \App\Support\Institutes\ProgramFields::sync($request, $organisationCourse);
+        // 3 Dec 2026: online programme page content (syllabus by term, specialisations, ...) and its delivery partner
+        if ($request->has('online_details_form') && \Illuminate\Support\Facades\Schema::hasColumn('organisation_courses', 'online_details')) {
+            $partner = $request->filled('delivery_partner_id') && \Illuminate\Support\Facades\DB::table('online_delivery_partners')->where('id', (int) $request->input('delivery_partner_id'))->exists()
+                ? (int) $request->input('delivery_partner_id') : null;
+            $organisationCourse->forceFill(['online_details' => \App\Support\Online\OnlineDetails::fromRequest($request), 'delivery_partner_id' => $partner])->save();
+        }
 
         return redirect()->route('admin.organisation-courses.index', [
             'organisation_id' => $organisation->id,

@@ -30,7 +30,7 @@ class ProjectCategoryController extends Controller
                 ->addColumn('name', function ($row) {
                     return '<div class="d-flex align-items-center gap-2">' .
                            '<div class="avatar-xs rounded-circle bg-soft-primary text-primary d-flex align-items-center justify-content-center fw-bold" style="width: 32px; height: 32px;">' .
-                           substr($row->name, 0, 1) .
+                           e(mb_substr($row->name, 0, 1)) .
                            '</div>' .
                            '<div>' .
                            '<span class="fw-bold text-dark">' . e($row->name) . '</span>' .

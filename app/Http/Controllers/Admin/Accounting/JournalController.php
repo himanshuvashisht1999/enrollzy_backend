@@ -94,6 +94,9 @@ class JournalController extends Controller
                 ->with('error', "Unbalanced Journal: Total Debits (₹" . number_format($totalDebit, 2) . ") must equal Total Credits (₹" . number_format($totalCredit, 2) . ").");
         }
 
+        // 24 Nov 2026 (maker-checker): an admin posts straight away; anyone else's journal waits for someone else to approve it
+        $direct = \App\Services\WorkManagement\WorkHierarchyService::isSuperAdmin();
+
         try {
             $transaction = $this->engine->postJournal([
                 'transaction_date' => $validated['journal_date'],
@@ -101,12 +104,14 @@ class JournalController extends Controller
                 'description' => $validated['description'],
                 'entry_type' => 'manual',
                 'created_by' => $adminId,
-            ], $formattedLines);
+            ], $formattedLines, !$direct);
 
             $journal = $transaction->journalEntries()->first();
 
             return redirect()->route('admin.accounting.journals.show', $journal->id)
-                ->with('success', "Journal voucher {$journal->journal_number} posted successfully.");
+                ->with('success', $direct
+                    ? "Journal voucher {$journal->journal_number} posted successfully."
+                    : "Journal voucher {$journal->journal_number} saved. It changes nothing until someone else approves it.");
         } catch (Exception $e) {
             return redirect()->back()
                 ->withInput()
@@ -120,6 +125,45 @@ class JournalController extends Controller
             ->findOrFail($id);
 
         return view('admin.accounting.journals.show', compact('journal'));
+    }
+
+    /** Approve a journal that is waiting (someone other than the person who entered it). */
+    public function approve($id)
+    {
+        $journal = JournalEntry::findOrFail($id);
+        try {
+            $this->engine->approveDraftJournal($journal, \App\Services\WorkManagement\WorkHierarchyService::isSuperAdmin());
+            return redirect()->back()->with('success', "Journal {$journal->journal_number} approved and posted.");
+        } catch (Exception $e) {
+            return redirect()->back()->with('error', 'Approval failed: ' . $e->getMessage());
+        }
+    }
+
+    /** Only a journal still waiting for approval can be deleted; a posted one is reversed instead. */
+    public function destroy($id)
+    {
+        $journal = JournalEntry::with('transaction')->findOrFail($id);
+        if ($journal->status !== 'draft') {
+            return redirect()->back()->with('error', 'Posted journals cannot be deleted. Use Reverse instead.');
+        }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($journal) {
+            $journal->lines()->delete();
+            $txn = $journal->transaction;
+            $journal->delete();
+            if ($txn && $txn->status === 'pending_approval') $txn->delete();
+        });
+        return redirect()->route('admin.accounting.journals.index')->with('success', "Journal {$journal->journal_number} deleted.");
+    }
+
+    public function edit($id)
+    {
+        return redirect()->route('admin.accounting.journals.show', $id)
+            ->with('error', 'Journals cannot be edited. Delete one that is still waiting for approval and enter it again, or reverse a posted one.');
+    }
+
+    public function update(Request $request, $id)
+    {
+        return $this->edit($id);
     }
 
     public function reverse(Request $request, $id)

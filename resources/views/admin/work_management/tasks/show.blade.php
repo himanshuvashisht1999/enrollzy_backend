@@ -73,6 +73,12 @@
                             <span class="badge bg-light text-secondary border me-2">{{ $task->task_code }}</span>
                             {!! $task->getPriorityBadge() !!}
                             <span id="taskStatusBadgeContainer" class="ms-1">{!! $task->getStatusBadge() !!}</span>
+                            @php $wmRule = $task->recurrence; @endphp
+                            @if($wmRule && $wmRule->status === 'active')
+                                <span class="badge bg-soft-info text-info border ms-1" title="Next copy {{ $wmRule->next_run_at ? \Carbon\Carbon::parse($wmRule->next_run_at)->format('d M Y') : '-' }}"><i class="fas fa-redo me-1"></i>{{ \App\Services\WorkManagement\RecurringTaskService::describe($wmRule) }}</span>
+                            @elseif($task->id_recursive_task && ($wmTpl = \App\Models\Tasks::find((int) $task->id_recursive_task)))
+                                <span class="badge bg-light text-secondary border ms-1"><i class="fas fa-redo me-1"></i>Copy of repeating task {{ $wmTpl->task_code }}</span>
+                            @endif
                         </div>
                         <div class="dropdown">
                             <button class="btn btn-sm btn-outline-secondary dropdown-toggle rounded-pill" type="button" data-bs-toggle="dropdown">
@@ -228,6 +234,7 @@
                                             <th>Duration</th>
                                             <th>Description</th>
                                             <th>Logged At</th>
+                                            <th></th>
                                         </tr>
                                     </thead>
                                     <tbody id="timeLogsTbody">
@@ -237,9 +244,14 @@
                                                 <td><span class="badge bg-soft-primary text-primary">{{ round($entry->duration_minutes / 60, 2) }} hrs</span></td>
                                                 <td class="text-muted small">{{ $entry->description ?: '-' }}</td>
                                                 <td class="text-muted small">{{ $entry->created_at->format('M d, Y h:i A') }}</td>
+                                                <td class="text-end">
+                                                    @if((int) $entry->user_id === (int) auth()->id() || \App\Services\WorkManagement\WorkHierarchyService::isSuperAdmin())
+                                                    <button type="button" class="btn btn-sm btn-link text-danger p-0 delete-time-entry" data-url="{{ route('admin.work_management.tasks.delete_time_entry', $entry->id) }}" title="Remove this time entry"><i class="fas fa-trash-alt"></i></button>
+                                                    @endif
+                                                </td>
                                             </tr>
                                         @empty
-                                            <tr><td colspan="4" class="text-center text-muted py-3">No time logs recorded yet.</td></tr>
+                                            <tr><td colspan="5" class="text-center text-muted py-3">No time logs recorded yet.</td></tr>
                                         @endforelse
                                     </tbody>
                                 </table>
@@ -667,7 +679,7 @@
                     <input type="hidden" name="task_id" value="{{ $task->id }}">
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Duration (Minutes) <span class="text-danger">*</span></label>
-                        <input type="number" name="duration_minutes" class="form-control rounded-3" placeholder="e.g. 60 (for 1 hour)" required min="1">
+                        <input type="number" name="duration_minutes" class="form-control rounded-3" placeholder="e.g. 60 (for 1 hour)" required min="1" max="720">
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Work Summary</label>
@@ -749,6 +761,8 @@
 
 @push('js')
 <script>
+    // escape text before it goes into HTML (names and titles come from other people)
+    function wmEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
     const taskId = {{ $task->id }};
 
     // Image lightbox preview trigger
@@ -775,7 +789,7 @@
                     reader.onload = function(e) {
                         var imgCard = $('<div class="card p-1 shadow-none border text-center bg-white" style="width: 90px;">' +
                             '<img src="' + e.target.result + '" class="rounded" style="height: 55px; object-fit: cover; width: 100%;">' +
-                            '<small class="text-truncate d-block mt-1" style="font-size: 10px;" title="' + file.name + '">' + file.name + '</small>' +
+                            '<small class="text-truncate d-block mt-1" style="font-size: 10px;" title="' + wmEsc(file.name) + '">' + wmEsc(file.name) + '</small>' +
                             '<span class="badge bg-light text-secondary" style="font-size: 9px;">' + sizeKB + '</span>' +
                         '</div>');
                         $preview.append(imgCard);
@@ -784,7 +798,7 @@
                 } else {
                     var docCard = $('<div class="card p-2 shadow-none border text-center d-flex flex-column align-items-center justify-content-center bg-white" style="width: 90px; min-height: 80px;">' +
                         '<i class="fas fa-file-alt fa-2x text-primary mb-1"></i>' +
-                        '<small class="text-truncate d-block" style="font-size: 10px; max-width: 80px;" title="' + file.name + '">' + file.name + '</small>' +
+                        '<small class="text-truncate d-block" style="font-size: 10px; max-width: 80px;" title="' + wmEsc(file.name) + '">' + wmEsc(file.name) + '</small>' +
                         '<span class="badge bg-light text-secondary" style="font-size: 9px;">' + sizeKB + '</span>' +
                     '</div>');
                     $preview.append(docCard);
@@ -806,7 +820,7 @@
                     reader.onload = function(e) {
                         var imgCard = $('<div class="card p-1 shadow-none border text-center bg-white" style="width: 90px;">' +
                             '<img src="' + e.target.result + '" class="rounded" style="height: 55px; object-fit: cover; width: 100%;">' +
-                            '<small class="text-truncate d-block mt-1" style="font-size: 10px;" title="' + file.name + '">' + file.name + '</small>' +
+                            '<small class="text-truncate d-block mt-1" style="font-size: 10px;" title="' + wmEsc(file.name) + '">' + wmEsc(file.name) + '</small>' +
                             '<span class="badge bg-light text-secondary" style="font-size: 9px;">' + sizeKB + '</span>' +
                         '</div>');
                         $preview.append(imgCard);
@@ -815,7 +829,7 @@
                 } else {
                     var docCard = $('<div class="card p-2 shadow-none border text-center d-flex flex-column align-items-center justify-content-center bg-white" style="width: 90px; min-height: 80px;">' +
                         '<i class="fas fa-file-alt fa-2x text-primary mb-1"></i>' +
-                        '<small class="text-truncate d-block" style="font-size: 10px; max-width: 80px;" title="' + file.name + '">' + file.name + '</small>' +
+                        '<small class="text-truncate d-block" style="font-size: 10px; max-width: 80px;" title="' + wmEsc(file.name) + '">' + wmEsc(file.name) + '</small>' +
                         '<span class="badge bg-light text-secondary" style="font-size: 9px;">' + sizeKB + '</span>' +
                     '</div>');
                     $preview.append(docCard);
@@ -859,7 +873,7 @@
                 var html = '<div class="list-group-item d-flex justify-content-between align-items-center border rounded-3 mb-2 p-2 checklist-item" id="chk-item-' + item.id + '">' +
                     '<div class="form-check d-flex align-items-center gap-2 m-0">' +
                     '<input class="form-check-input toggle-chk" type="checkbox" data-id="' + item.id + '" id="chk-' + item.id + '">' +
-                    '<label class="form-check-label" for="chk-' + item.id + '"><span>' + item.title + '</span></label>' +
+                    '<label class="form-check-label" for="chk-' + item.id + '"><span>' + wmEsc(item.title) + '</span></label>' +
                     '</div>' +
                     '<button class="btn btn-sm text-danger delete-chk p-0 border-0" data-id="' + item.id + '"><i class="fas fa-times"></i></button>' +
                     '</div>';
@@ -905,7 +919,17 @@
                 alert('Time logged successfully!');
                 location.reload();
             }
+        }).fail(function(xhr) {
+            alert((xhr.responseJSON && xhr.responseJSON.message) || 'Could not log the time.');
         });
+    });
+
+    // remove a time entry you logged by mistake
+    $(document).on('click', '.delete-time-entry', function() {
+        if (!confirm('Remove this time entry?')) return;
+        $.ajax({ url: $(this).data('url'), type: 'DELETE', data: { _token: '{{ csrf_token() }}' } })
+            .done(function() { location.reload(); })
+            .fail(function(xhr) { alert((xhr.responseJSON && xhr.responseJSON.message) || 'Could not remove the time entry.'); });
     });
 
     // Attachments Multiple Upload AJAX
@@ -1003,6 +1027,8 @@
                 alert(res.message);
                 location.reload();
             }
+        }).fail(function(xhr) {
+            alert((xhr.responseJSON && xhr.responseJSON.message) || 'Could not delegate the task.');
         });
     });
 

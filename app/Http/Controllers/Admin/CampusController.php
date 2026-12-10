@@ -34,13 +34,9 @@ class CampusController extends Controller
     public function create(Organisation $organisation)
     {
         $brandTypes = Organisation::BRAND_TYPES;
-        $examCategories = \App\Models\Exam::whereNotNull('exam_category')->get()
-            ->pluck('exam_category')
-            ->flatten()
-            ->unique()
-            ->filter()
-            ->values();
-        $exams = \App\Models\Exam::select('id', 'name', 'exam_category')->orderBy('name')->get();
+        // "Exams Prepared For" names come from the Exam Module; the old Exams List is retired (10 Nov 2026)
+        $exams = \App\Models\ExamModule\Exam::pickListWithCategories()->map(fn ($e) => (object) ['id' => $e->id, 'name' => $e->plain_name, 'exam_category' => $e->exam_category]);
+        $examCategories = $exams->pluck('exam_category')->flatten()->unique()->filter()->sort()->values();
         $facilitiesMaster = \App\Models\Facility::where('status', 1)
             ->when($organisation->organisation_type_id, function ($query) use ($organisation) {
                 $query->where(function ($q) use ($organisation) {
@@ -125,13 +121,9 @@ class CampusController extends Controller
     {
         $campus->load('documents');
         $brandTypes = Organisation::BRAND_TYPES;
-        $examCategories = \App\Models\Exam::whereNotNull('exam_category')->get()
-            ->pluck('exam_category')
-            ->flatten()
-            ->unique()
-            ->filter()
-            ->values();
-        $exams = \App\Models\Exam::select('id', 'name', 'exam_category')->orderBy('name')->get();
+        // "Exams Prepared For" names come from the Exam Module; the old Exams List is retired (10 Nov 2026)
+        $exams = \App\Models\ExamModule\Exam::pickListWithCategories()->map(fn ($e) => (object) ['id' => $e->id, 'name' => $e->plain_name, 'exam_category' => $e->exam_category]);
+        $examCategories = $exams->pluck('exam_category')->flatten()->unique()->filter()->sort()->values();
         $selectedFacilityIds = is_array($campus->facilities) 
             ? $campus->facilities 
             : (json_decode($campus->facilities, true) ?: []);

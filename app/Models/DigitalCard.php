@@ -136,11 +136,8 @@ class DigitalCard extends Model
             return asset($this->qr_code_custom_image);
         }
 
-        $target = urlencode($this->qr_target_url);
-        // ecc=H → highest error correction (30% damage recovery — best for printed cards)
-        // size=400x400 → high resolution for clear scanning
-        // margin=2 → small quiet zone around QR
-        return "https://api.qrserver.com/v1/create-qr-code/?size=400x400&data={$target}&format=png&ecc=H&margin=2";
+        // 29 Nov 2026: the QR is drawn on our own website (/card/{slug}/qr.svg), no outside QR website
+        return rtrim($this->public_url, '/') . '/qr.svg';
     }
 
     /**

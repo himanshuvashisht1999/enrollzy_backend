@@ -43,6 +43,17 @@
                     </button>
                 </form>
             @endif
+            @if($expense->status === 'rejected')
+                <form action="{{ route('admin.accounting.expenses.submit', $expense->id) }}" method="POST" class="d-inline">
+                    @csrf
+                    <button type="submit" class="btn btn-warning btn-sm text-dark"><i class="fas fa-paper-plane me-1"></i> Send Again</button>
+                </form>
+            @endif
+            @include('admin.accounting.partials._cancel_delete', [
+                'deleteUrl' => in_array($expense->status, ['draft', 'submitted', 'rejected'], true) ? route('admin.accounting.expenses.destroy', $expense->id) : null,
+                'cancelUrl' => $expense->status === 'paid' ? route('admin.accounting.expenses.cancel', $expense->id) : null,
+                'cancelLabel' => 'Cancel Payment',
+            ])
         </div>
     </div>
 
@@ -118,7 +129,7 @@
 
                     @if($expense->receipt_attachment)
                         <div class="mt-3">
-                            <a href="{{ asset('storage/' . $expense->receipt_attachment) }}" target="_blank" class="btn btn-sm btn-outline-secondary">
+                            <a href="{{ route('admin.accounting.expenses.receipt', $expense->id) }}" target="_blank" class="btn btn-sm btn-outline-secondary">
                                 <i class="fas fa-paperclip me-1"></i> View Attached Receipt
                             </a>
                         </div>

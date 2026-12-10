@@ -37,6 +37,20 @@
                         <input type="text" name="title_format" class="form-control" value="{{ old('title_format', $setting->title_format) }}" placeholder="e.g. {title} {separator} {organization}">
                     </div>
 
+                    @if(\Illuminate\Support\Facades\Schema::hasColumn('seo_defaults', 'title_max_length'))
+                    {{-- 26 Nov 2026: Google shows about 60 characters of a title and 160 of a description --}}
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Maximum title length</label>
+                        <input type="number" min="0" max="200" name="title_max_length" class="form-control" value="{{ old('title_max_length', $setting->title_max_length ?? 65) }}">
+                        <div class="form-text">A longer page title first loses its "| Enrollzy" ending, then the last words of the list after its colon ("Fees, Eligibility &amp; Admission" becomes "Fees &amp; Eligibility"). 0 = never shorten.</div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Maximum description length</label>
+                        <input type="number" min="0" max="400" name="description_max_length" class="form-control" value="{{ old('description_max_length', $setting->description_max_length ?? 0) }}">
+                        <div class="form-text">A longer meta description ends at its last full sentence (else at a word, with …). 0 = never shorten.</div>
+                    </div>
+                    @endif
+
                     <div class="col-md-4 mb-3">
                         <label class="form-label">Default Schema Type</label>
                         <input type="text" name="default_schema_type" class="form-control" value="{{ old('default_schema_type', $setting->default_schema_type) }}" placeholder="e.g. WebPage">

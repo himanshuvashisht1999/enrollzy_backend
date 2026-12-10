@@ -26,6 +26,9 @@ class FilteredPage extends Model
         'coaching_category_id',
         'program_type_id',
         'course_id',
+        // 26 Nov 2026: a ranking page (ranking_categories.id) and how many of the ranked institutions it shows (empty = all)
+        'ranking_category_id',
+        'ranking_limit',
     ];
 
     public function schoolType()

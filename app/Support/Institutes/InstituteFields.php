@@ -4,7 +4,6 @@ namespace App\Support\Institutes;
 
 use App\Models\Campus;
 use App\Models\CoachingCategory;
-use App\Models\Exam;
 use App\Models\Organisation;
 use App\Models\OrganisationMedia;
 use App\Models\OwnershipType;
@@ -37,7 +36,7 @@ class InstituteFields
         return [
             'ownershipTypes' => $ownership,
             'coachingCategories' => CoachingCategory::where('status', 1)->orderBy('sort_order')->get(['id', 'title']),
-            'exams' => Exam::orderBy('name')->pluck('name')->filter()->unique()->values(),
+            'exams' => \App\Models\ExamModule\Exam::where('is_archived', 0)->orderBy('name')->pluck('name')->filter()->unique()->values(), // Exam Module (old Exams List removed 10 Nov 2026)
             'teachingModes' => self::TEACHING_MODES,
             'verification' => self::VERIFICATION,
         ];
@@ -63,6 +62,7 @@ class InstituteFields
             'number_of_campuses' => 'nullable|integer|min:0|max:100000',
             'cities_present_in' => 'nullable', 'states_present_in' => 'nullable',
             'scholarship_test_name' => $text, 'scholarship_test_dates' => $text, 'scholarship_test_url' => $url,
+            'scholarship_test_classes' => $text, 'scholarship_test_mode' => $text, 'scholarship_test_fee' => $text, 'scholarship_test_benefit' => $text,
             'franchise_contact_name' => $text, 'franchise_contact_phone' => 'nullable|string|max:30', 'franchise_contact_email' => 'nullable|email|max:255',
             'average_rating' => 'nullable|numeric|between:0,5', 'total_reviews' => 'nullable|integer|min:0',
             'verification_status' => 'nullable|in:' . implode(',', self::VERIFICATION), 'data_source' => $text,

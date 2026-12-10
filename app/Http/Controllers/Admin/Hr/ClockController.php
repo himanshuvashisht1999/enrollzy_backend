@@ -29,21 +29,11 @@ class ClockController extends Controller
             return response()->json(['status' => 0, 'message' => $validator->errors()->first()]);
         }
 
-        $authuser = Auth::id();
-        
-        // Custom logic for recursive tasks
-        $tasks = Tasks::where(function ($q) use ($authuser) {
-                $q->where('assigned_to', $authuser)
-                  ->orWhereHas('activeAssignees', function ($aq) use ($authuser) {
-                      $aq->where('user_id', $authuser);
-                  });
-            })
-            ->whereNotIn('status', ['completed', 'verified', 'closed', 'archived'])
-            ->get();
-        foreach ($tasks as $task) {
-            if (isset($task->id_recursive_task) && $task->id_recursive_task === 'yes') {
-                $task->update(['status' => 'not_started']);
-            }
+        $user = Auth::user();
+        // 1 Dec 2026: with the office check on, laptops punch in only from the office internet (or not at all); field staff anywhere
+        if (\App\Support\Attendance\OfficeCheck::enabled() && !\App\Support\Attendance\OfficeCheck::mayPunchAnywhere($user)
+            && \App\Support\Attendance\OfficeCheck::webRule() === 'off') {
+            return response()->json(['status' => 0, 'message' => 'Punch in from the Enrollzy Calling app at the office.']);
         }
 
         $check_in_image = null;
@@ -56,18 +46,15 @@ class ClockController extends Controller
             $check_in_image = 'attendance/' . $imageName;
         }
 
-        $check_in = [
-            'staff_id' => Auth::id(),
-            'work_from' => $request->work_from,
-            'date' => date('Y-m-d'),
-            'check_in' => date('Y-m-d H:i:s'),
-            'check_in_image' => $check_in_image,
-            'start_comment' => $request->comment,
-            'status' => 'present',
-        ];
-
         try {
-            $result = Attendance::create($check_in);
+            // 1 Dec 2026: shared punch logic (recurring tasks, one open punch, office check) - App\Support\Attendance\Punch
+            [$ok, $msg, $result] = \App\Support\Attendance\Punch::in($user, [
+                'work_from' => $request->work_from, 'comment' => $request->comment, 'check_in_image' => $check_in_image,
+            ], [], $request->ip(), 'web');
+            if (!$ok) {
+                if ($check_in_image) Storage::disk('public')->delete($check_in_image);
+                return response()->json(['status' => 0, 'message' => $msg]);
+            }
             return response()->json(['status' => 1, 'message' => 'Checked IN successfully', 'attendance_id' => $result->id]);
         } catch (\Exception $e) {
             return response()->json(['status' => 0, 'message' => 'Error: ' . $e->getMessage()]);
@@ -83,6 +70,14 @@ class ClockController extends Controller
 
         if ($validator->fails()) {
             return response()->json(['status' => 0, 'message' => $validator->errors()->first()]);
+        }
+
+        // 1 Dec 2026: only on your own open attendance, one break at a time
+        if (!Attendance::where('id', $request->attendance_id)->where('staff_id', Auth::id())->whereNull('check_out')->exists()) {
+            return response()->json(['status' => 0, 'message' => 'This is not your attendance record.']);
+        }
+        if (Breaks::where('attendance_id', $request->attendance_id)->whereNull('end')->exists()) {
+            return response()->json(['status' => 0, 'message' => 'A break is already running.']);
         }
 
         $data = [
@@ -112,6 +107,10 @@ class ClockController extends Controller
         }
 
         $break = Breaks::find($request->break_id);
+        // 1 Dec 2026: only your own break
+        if (!$break || !Attendance::where('id', $break->attendance_id)->where('staff_id', Auth::id())->exists()) {
+            return response()->json(['status' => 0, 'message' => 'This is not your break.']);
+        }
         $startTime = Carbon::parse($break->start);
         $now = Carbon::now();
         $durationInMinutes = abs($now->diffInMinutes($startTime));
@@ -143,48 +142,9 @@ class ClockController extends Controller
         $user = Auth::user();
         $authuser = $user->id;
         $attend = Attendance::find($request->attendance_id);
-        
-        // Enforce daily task update/comment requirement for any user with assigned pending tasks
-        $pendingTasks = Tasks::where(function ($q) use ($authuser) {
-                $q->where('assigned_to', $authuser)
-                  ->orWhereHas('activeAssignees', function ($aq) use ($authuser) {
-                      $aq->where('user_id', $authuser);
-                  });
-            })
-            ->whereNotIn('status', ['completed', 'verified', 'closed', 'archived'])
-            ->get();
-
-        if ($pendingTasks->isNotEmpty()) {
-            // Check for daily recursive tasks
-            $hasRecursiveTask = $pendingTasks->contains(function ($task) {
-                return isset($task->id_recursive_task) && $task->id_recursive_task === 'yes';
-            });
-
-            if ($hasRecursiveTask) {
-                return response()->json([
-                    'status' => 0,
-                    'message' => 'Wait, first complete your Daily Task and Then Logout.'
-                ]);
-            }
-
-            // Check if user has posted at least one update/comment on their pending assigned tasks today
-            $pendingTaskIds = $pendingTasks->pluck('id')->toArray();
-            $hasCommentedToday = TaskComment::where('user_id', $authuser)
-                ->whereIn('task_id', $pendingTaskIds)
-                ->whereDate('created_at', Carbon::today())
-                ->exists();
-
-            if (!$hasCommentedToday) {
-                return response()->json([
-                    'status' => 0,
-                    'message' => 'Wait, please add at least one update or comment to your ongoing assigned task(s) for today before punching out.'
-                ]);
-            }
-        }
-
-        $openBreak = Breaks::where('attendance_id', $attend->id)->whereNull('end')->first();
-        if ($openBreak) {
-            return response()->json(['status' => 0, 'message' => 'Wait, first complete your break before making logout.']);
+        // 1 Dec 2026: only your own record (before, any attendance id could be punched out)
+        if (!$attend || (int) $attend->staff_id !== (int) $authuser) {
+            return response()->json(['status' => 0, 'message' => 'This is not your attendance record.']);
         }
 
         $check_out_image = null;
@@ -197,18 +157,13 @@ class ClockController extends Controller
             $check_out_image = 'attendance/' . $imageName;
         }
 
-        $startTime = Carbon::parse($attend->check_in);
-        $now = Carbon::now();
-        $durationInMinutes = abs($now->diffInMinutes($startTime));
-
         try {
-            $attend->update([
-                'check_out' => date('Y-m-d H:i:s'),
-                'check_out_image' => $check_out_image,
-                'end_comment' => $request->comment,
-                'duration' => $durationInMinutes,
-            ]);
-            return response()->json(['status' => 1, 'message' => 'Good Bye Dear, will meet soon']);
+            // shared punch-out rules (daily task update, open break): App\Support\Attendance\Punch
+            $r = \App\Support\Attendance\Punch::out($user, $attend, ['comment' => $request->comment, 'check_out_image' => $check_out_image], [], $request->ip(), 'web');
+            [$ok, $msg] = $r;
+            if (!$ok && $check_out_image) Storage::disk('public')->delete($check_out_image);
+            // open tasks still to report today (the page lists them with links)
+            return response()->json(['status' => $ok ? 1 : 0, 'message' => $msg, 'open_tasks' => $r[2] ?? []]);
         } catch (\Exception $e) {
             return response()->json(['status' => 0, 'message' => 'Error: ' . $e->getMessage()]);
         }

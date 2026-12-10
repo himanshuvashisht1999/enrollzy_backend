@@ -8,7 +8,7 @@
         <a href="{{ route('admin.accounting.bills.index') }}" class="btn btn-outline-secondary btn-sm mb-2">
             <i class="fas fa-arrow-left me-1"></i> Back to Bills
         </a>
-        <h3 class="fw-bold mb-1">Record Vendor Bill</h3>
+        <h3 class="fw-bold mb-1">{{ isset($draft) ? 'Edit draft ' . $draft->bill_number : 'Record Vendor Bill' }}</h3>
         <p class="text-muted small mb-0">Record accounts payable bill with expense account allocation, input GST credit, and TDS withholding.</p>
     </div>
 
@@ -22,8 +22,9 @@
         </div>
     @endif
 
-    <form action="{{ route('admin.accounting.bills.store') }}" method="POST" id="billForm">
+    <form action="{{ isset($draft) ? route('admin.accounting.bills.update', $draft->id) : route('admin.accounting.bills.store') }}" method="POST" id="billForm">
         @csrf
+        @isset($draft) @method('PUT') @endisset
         <div class="card border-0 shadow-sm rounded-3 mb-4">
             <div class="card-header bg-white py-3">
                 <h6 class="fw-bold mb-0">Vendor Bill Header</h6>
@@ -35,17 +36,20 @@
                         <select name="party_id" id="party_select" class="form-select" required>
                             <option value="">Select Vendor</option>
                             @foreach($parties as $p)
-                                <option value="{{ $p->id }}" data-state="{{ $p->state }}" data-statecode="{{ $p->state_code }}" data-gstin="{{ $p->gstin }}" {{ old('party_id') == $p->id ? 'selected' : '' }}>
+                                <option value="{{ $p->id }}" data-state="{{ $p->state }}" data-statecode="{{ $p->state_code }}" data-gstin="{{ $p->gstin }}" {{ old('party_id', request('party_id')) == $p->id ? 'selected' : '' }}>
                                     {{ $p->name }} {{ $p->state ? "({$p->state})" : '' }}
                                 </option>
                             @endforeach
                         </select>
                         <div id="party_details" class="small text-muted mt-1"></div>
+                        {{-- 29 Nov 2026 --}}
+                        @can('accounting-parties-add')<a href="{{ route('admin.accounting.parties.create', ['type' => 'vendor', 'return' => 'bill']) }}" class="small" onclick="return confirm('Open the new vendor form? Anything typed on this bill so far is not kept.');"><i class="fas fa-plus me-1"></i>New vendor</a>@endcan
                     </div>
 
                     <div class="col-md-3">
-                        <label class="form-label fw-bold">Vendor Invoice / Bill Ref #</label>
-                        <input type="text" name="vendor_bill_ref" class="form-control" placeholder="e.g. AWS-INV-89342" value="{{ old('vendor_bill_ref') }}">
+                        <label class="form-label fw-bold">Vendor Invoice / Bill Ref # <span class="text-danger">*</span></label>
+                        <input type="text" name="vendor_bill_ref" class="form-control" placeholder="e.g. AWS-INV-89342" value="{{ old('vendor_bill_ref') }}" required maxlength="100">
+                        <small class="text-muted">The supplier's own invoice number (the same one can't be entered twice).</small>
                     </div>
 
                     <div class="col-md-2">
@@ -344,4 +348,28 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 @endpush
+@isset($draft)
+{{-- 28 Nov 2026 (Phase 4): fill the form with the draft being edited --}}
+<script>
+window.addEventListener('load', function () {
+    var d = {!! json_encode($draft->only(['party_id', 'invoice_date', 'bill_date', 'due_date', 'place_of_supply', 'notes', 'terms', 'vendor_bill_ref', 'tds_rate_id']), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}, items = {!! json_encode($draft->items, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
+    var form = document.getElementById('billForm');
+    function set(name, val) {
+        var el = form.querySelector('[name="' + name + '"]');
+        if (!el || val === null || val === undefined) return;
+        el.value = String(val).substring(0, 10).match(/^\d{4}-\d{2}-\d{2}$/) ? String(val).substring(0, 10) : val;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    Object.keys(d).forEach(function (k) { set(k, d[k]); });
+    items.forEach(function (it, i) {
+        if (i > 0) document.getElementById('addItemBtn').click();
+        var rows = form.querySelectorAll('[name$="[item_name]"]'), row = rows[rows.length - 1].closest('tr');
+        ['item_name', 'description', 'hsn_sac', 'quantity', 'unit_price', 'discount_amount', 'tax_rate_id', 'revenue_account_id', 'expense_account_id'].forEach(function (f) {
+            var el = row.querySelector('[name$="[' + f + ']"]');
+            if (el && it[f] !== null && it[f] !== undefined) { el.value = it[f]; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+        });
+    });
+});
+</script>
+@endisset
 @endsection

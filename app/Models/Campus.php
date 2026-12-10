@@ -72,6 +72,44 @@ class Campus extends Model
         return $this->hasMany(OrganisationMedia::class, 'campus_id', 'id')->orderBy('sort_order')->orderBy('id');
     }
 
+    /**
+     * A readable, unique URL slug for a campus (it shows in /campus-detail/{slug}, /university-detail/{org}/campuses/{slug} and
+     * ?campus=): the campus name, then name + city when the name is taken, then a number. No random characters.
+     * Soft-deleted campuses count as taken (the unique index covers them).
+     */
+    public static function uniqueSlug(string $name, ?string $city = null, ?string $ignoreId = null, ?string $orgName = null, ?string $orgShort = null): string
+    {
+        $base = self::slugBase($name, $orgName, $orgShort);
+        $citySlug = Str::slug((string) $city);
+        $taken = fn (string $s) => static::withTrashed()->where('slug', $s)->when($ignoreId, fn ($q) => $q->where('id', '<>', $ignoreId))->exists();
+        $tries = [$base];
+        if ($citySlug !== '' && !Str::contains($base, $citySlug)) $tries[] = $base . '-' . $citySlug;
+        foreach ($tries as $s) if (!$taken($s)) return $s;
+        $stem = end($tries);
+        for ($n = 2; ; $n++) if (!$taken("$stem-$n")) return "$stem-$n";
+    }
+
+    /**
+     * The readable part of a campus slug. A campus name that does not say whose campus it is ("Hyderabad Campus", "Main
+     * Campus") gets the institute's short name in front (tiss-hyderabad-campus), since /campus-detail/{slug} has no other
+     * context; a name that is only the short name ("PW") becomes the full institute name.
+     */
+    public static function slugBase(string $name, ?string $orgName = null, ?string $orgShort = null): string
+    {
+        $base = Str::slug(Str::limit(trim($name), 90, ''));
+        $short = Str::slug((string) $orgShort);
+        $full = Str::slug((string) $orgName);
+        if ($full === '' && $short === '') return $base ?: 'campus';
+        if ($base === '' || $base === $short) return $full ?: $short;
+        $generic = ['main', 'campus', 'campuses', 'branch', 'centre', 'center', 'head', 'office', 'ho', 'city', 'the', 'and', 'of', 'new', 'old',
+            'north', 'south', 'east', 'west', 'university', 'college', 'school', 'institute', 'academy', 'public', 'international', 'deemed', 'be', 'to'];
+        $words = fn (string $s) => array_values(array_filter(explode('-', $s), fn ($w) => strlen($w) > 1 && !in_array($w, $generic, true)));
+        $own = $words($base);
+        $orgWords = array_merge($words($full), $words($short), [str_replace('-', '', $short)]);
+        if ($own && array_intersect($own, $orgWords)) return $base;
+        return Str::slug(($short !== '' ? $short : $full) . '-' . $base);
+    }
+
     protected static function boot()
     {
         parent::boot();
@@ -80,7 +118,8 @@ class Campus extends Model
                 $model->id = (string) Str::uuid();
             }
             if (empty($model->slug)) {
-                $model->slug = Str::slug($model->campus_name . '-' . Str::random(4));
+                $org = $model->organisation_id ? \Illuminate\Support\Facades\DB::table('organisations')->where('id', $model->organisation_id)->first(['name', 'short_name']) : null;
+                $model->slug = self::uniqueSlug((string) $model->campus_name, $model->city, null, $org->name ?? null, $org->short_name ?? null);
             }
         });
 

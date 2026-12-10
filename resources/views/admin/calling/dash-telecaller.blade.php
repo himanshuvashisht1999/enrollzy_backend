@@ -13,6 +13,8 @@
 @include('admin.calling._styles')
 <div class="cc">
     @include('admin.calling._top', ['title' => 'My Dashboard', 'sub' => 'Target, attendance, follow-ups and notices'])
+    {{-- 2 Dec 2026: one-click daily calls report (goes to the report accounts' CRM dashboards) --}}
+    @if(\App\Support\Calling\DailyCallReport::submitReady())<div class="mb14">@include('admin.calling._report_submit')</div>@endif
 
     @include('admin.calling._target', ['label' => 'Your target', 'compact' => false])
 
@@ -68,17 +70,18 @@
             <div class="bd">
                 @forelse($important as $i)
                     <div class="row sp" style="padding:6px 0;border-bottom:1px solid var(--line)"><div><b>{{ $i->lead ?: 'Lead #' . $i->customer_id }}</b><div class="xs muted">marked {{ \Carbon\Carbon::parse($i->created_at)->diffForHumans() }}</div></div>
-                        <a class="btn sm" href="{{ route('admin.students-crm.calling-dashboard.index', ['filter_name' => $i->customer_id]) }}">📞 Call</a></div>
+                        <div class="row" style="gap:6px"><button type="button" class="btn sm ez-view-status" data-id="{{ $i->customer_id }}" data-name="{{ $i->lead }}">View status</button>
+                        <a class="btn sm" href="{{ route('admin.students-crm.calling-dashboard.index', ['filter_name' => $i->customer_id, 'start_date' => now()->subDays(89)->toDateString(), 'end_date' => now()->toDateString()]) }}">📞 Call</a></div></div>
                 @empty
                     <div class="empty">No important leads yet</div>
                 @endforelse
             </div>
         </div>
         <div class="card">
-            <div class="hd"><h3>🚨 My escalations</h3><span class="muted sm">{{ $escalated->count() }} open</span><div class="grow"></div><span class="xs muted">Closed when your team lead responds</span></div>
+            <div class="hd"><h3>🚨 My escalations</h3><span class="muted sm">{{ $escalated->count() }} open</span><div class="grow"></div><a class="xs" href="{{ route('admin.calling.escalations.index') }}">Open conversations &amp; history →</a></div>
             <div class="bd">
                 @forelse($escalated as $e)
-                    <div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row sp"><b>{{ $e->lead ?: 'Lead #' . $e->customer_id }}</b><span class="xs muted">{{ \Carbon\Carbon::parse($e->created_at)->diffForHumans() }}{{ $e->team_lead_id ? ' · with ' . $cc->person((int) $e->team_lead_id)['first'] : '' }}</span></div>
+                    <div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="row sp"><a href="{{ route('admin.calling.escalations.show', $e->id) }}"><b>{{ $e->lead ?: 'Lead #' . $e->customer_id }}</b></a><span class="xs muted">{{ \Carbon\Carbon::parse($e->created_at)->diffForHumans() }}{{ $e->team_lead_id ? ' · with ' . $cc->person((int) $e->team_lead_id)['first'] : '' }}</span></div>
                         <div class="sm muted">{{ $e->reason }}</div></div>
                 @empty
                     <div class="empty">Nothing escalated</div>
@@ -96,4 +99,5 @@
     </div>
 </div>
 @include('admin.calling._scripts')
+@include('admin.calling._lead_history_modal')
 @endsection

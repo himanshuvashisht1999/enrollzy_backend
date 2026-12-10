@@ -25,8 +25,18 @@ class BillPostingService
     public function postBill(VendorBill $bill): VendorBill
     {
         return DB::transaction(function () use ($bill) {
-            if ($bill->status === 'posted') {
+            // lock the row so two clicks can't post it twice; only a draft / received bill can be posted (24 Nov 2026)
+            $fresh = VendorBill::whereKey($bill->id)->lockForUpdate()->firstOrFail();
+            if ($fresh->status === 'posted' || $fresh->transaction_id) {
                 throw new Exception("Bill {$bill->bill_number} is already posted.");
+            }
+            if (!in_array($fresh->status, ['draft', 'received'], true)) {
+                throw new Exception("Bill {$bill->bill_number} is '{$fresh->status}' and can't be posted.");
+            }
+            foreach ($bill->items as $item) {
+                if ($item->expense_account_id && optional(ChartOfAccount::find($item->expense_account_id))->account_type !== 'expense') {
+                    throw new Exception("Line '{$item->item_name}': the expense account must be an expense account.");
+                }
             }
 
             // Find Accounts Payable (2110)
@@ -39,6 +49,10 @@ class BillPostingService
 
             $lines = [];
 
+            // 24 Nov 2026 (Phase 3): input GST credit only from a GST-registered supplier (with a GSTIN). From anyone
+            // else the GST can't be claimed, so it becomes part of the cost.
+            $claimInputGst = trim((string) optional($bill->party)->gstin) !== '';
+
             // 1. DEBIT: Expense Accounts (per line item)
             $groupedExpense = [];
             foreach ($bill->items as $item) {
@@ -46,14 +60,15 @@ class BillPostingService
                 if (!isset($groupedExpense[$expAccId])) {
                     $groupedExpense[$expAccId] = 0.00;
                 }
-                $groupedExpense[$expAccId] += (float) $item->taxable_amount;
+                $groupedExpense[$expAccId] += (float) $item->taxable_amount
+                    + ($claimInputGst ? 0 : (float) $item->cgst_amount + (float) $item->sgst_amount + (float) $item->igst_amount);
             }
 
             foreach ($groupedExpense as $accId => $taxableTotal) {
                 if ($taxableTotal > 0) {
                     $lines[] = [
                         'account_id' => $accId,
-                        'party_id' => $bill->party_id,
+                        'party_id' => null,
                         'debit' => round($taxableTotal, 2),
                         'credit' => 0.00,
                         'description' => "Expense from Vendor Bill {$bill->bill_number}",
@@ -63,12 +78,12 @@ class BillPostingService
             }
 
             // 2. DEBIT: Input GST Credits (CGST / SGST / IGST)
-            if ($bill->cgst_amount > 0) {
+            if ($claimInputGst && $bill->cgst_amount > 0) {
                 $cgstAcc = ChartOfAccount::where('account_code', '1151')->first()
                     ?? ChartOfAccount::where('name', 'like', '%Input CGST%')->firstOrFail();
                 $lines[] = [
                     'account_id' => $cgstAcc->id,
-                    'party_id' => $bill->party_id,
+                    'party_id' => null,
                     'debit' => (float) $bill->cgst_amount,
                     'credit' => 0.00,
                     'description' => "Input CGST Credit on Bill {$bill->bill_number}",
@@ -77,12 +92,12 @@ class BillPostingService
                 ];
             }
 
-            if ($bill->sgst_amount > 0) {
+            if ($claimInputGst && $bill->sgst_amount > 0) {
                 $sgstAcc = ChartOfAccount::where('account_code', '1152')->first()
                     ?? ChartOfAccount::where('name', 'like', '%Input SGST%')->firstOrFail();
                 $lines[] = [
                     'account_id' => $sgstAcc->id,
-                    'party_id' => $bill->party_id,
+                    'party_id' => null,
                     'debit' => (float) $bill->sgst_amount,
                     'credit' => 0.00,
                     'description' => "Input SGST Credit on Bill {$bill->bill_number}",
@@ -91,12 +106,12 @@ class BillPostingService
                 ];
             }
 
-            if ($bill->igst_amount > 0) {
+            if ($claimInputGst && $bill->igst_amount > 0) {
                 $igstAcc = ChartOfAccount::where('account_code', '1153')->first()
                     ?? ChartOfAccount::where('name', 'like', '%Input IGST%')->firstOrFail();
                 $lines[] = [
                     'account_id' => $igstAcc->id,
-                    'party_id' => $bill->party_id,
+                    'party_id' => null,
                     'debit' => (float) $bill->igst_amount,
                     'credit' => 0.00,
                     'description' => "Input IGST Credit on Bill {$bill->bill_number}",
@@ -118,7 +133,7 @@ class BillPostingService
 
                 $lines[] = [
                     'account_id' => $tdsPayableAccount->id,
-                    'party_id' => $bill->party_id,
+                    'party_id' => null,
                     'debit' => 0.00,
                     'credit' => (float) $bill->tds_amount,
                     'description' => "TDS Withheld u/s {$tdsSection} on Bill {$bill->bill_number}",
@@ -130,7 +145,7 @@ class BillPostingService
             // 4. CREDIT: Accounts Payable (Vendor Party) for Net Payable Amount
             $lines[] = [
                 'account_id' => $apAccount->id,
-                'party_id' => $bill->party_id,
+                'party_id' => $bill->party_id, // only the payable line carries the vendor, so the vendor's balance = what we owe (24 Nov 2026)
                 'debit' => 0.00,
                 'credit' => (float) $bill->net_payable,
                 'description' => "Vendor Bill {$bill->bill_number} from {$bill->party->name}" . ($bill->vendor_bill_ref ? " (Ref: {$bill->vendor_bill_ref})" : ""),
@@ -175,6 +190,24 @@ class BillPostingService
             if ($amountPaid <= 0) {
                 throw new Exception("Payment amount must be greater than zero.");
             }
+            if (!$bankAccount->is_active) {
+                throw new Exception("Bank account {$bankAccount->account_name} is inactive. Pick an active account.");
+            }
+
+            // 24 Nov 2026: money only goes out against POSTED bills of this vendor, never more than is still due.
+            // Rows are locked so two payments can't both use the same balance.
+            foreach (($data['allocations'] ?? []) as $alloc) {
+                $b = VendorBill::whereKey($alloc['bill_id'] ?? 0)->lockForUpdate()->first();
+                if (!$b || (int) $b->party_id !== (int) $data['party_id']) {
+                    throw new Exception('That bill does not belong to this vendor.');
+                }
+                if ($b->status !== 'posted') {
+                    throw new Exception("Bill {$b->bill_number} is not posted yet. Post it first, then record the payment.");
+                }
+                if (round((float) $alloc['amount'], 2) > round((float) $b->balance_due, 2)) {
+                    throw new Exception("₹" . number_format((float) $alloc['amount'], 2) . " is more than the ₹" . number_format((float) $b->balance_due, 2) . " still due on {$b->bill_number}.");
+                }
+            }
 
             // Find Accounts Payable (2110)
             $apAccount = ChartOfAccount::where('account_code', '2110')->firstOrFail();
@@ -194,7 +227,7 @@ class BillPostingService
             // 2. CREDIT: Bank Account
             $lines[] = [
                 'account_id' => $bankAccount->ledger_account_id,
-                'party_id' => $data['party_id'],
+                'party_id' => null,
                 'debit' => 0.00,
                 'credit' => $amountPaid,
                 'description' => "Payment dispatched via {$bankAccount->account_name}" . (!empty($data['reference_number']) ? " (Ref: {$data['reference_number']})" : ""),
@@ -225,7 +258,7 @@ class BillPostingService
 
                     if ($allocAmt > 0) {
                         $bill = VendorBill::find($billId);
-                        if ($bill) {
+                        if ($bill && $bill->status === 'posted') {
                             $this->applyAllocationToBill($bill, $transaction->id, $allocAmt, $data['payment_date'] ?? now()->toDateString());
                             $remainingToAllocate -= $allocAmt;
                         }
@@ -266,9 +299,12 @@ class BillPostingService
             'notes' => "Allocated against Bill {$bill->bill_number}",
         ]);
 
-        $newPaid = $bill->paid_amount + $amount;
-        $newBalance = max(0, $bill->net_payable - $newPaid);
+        $newPaid = round($bill->paid_amount + $amount, 2);
+        $newBalance = max(0, round($bill->net_payable - $newPaid, 2));
         $newStatus = $newBalance <= 0 ? 'paid' : ($newPaid > 0 ? 'partially_paid' : 'unpaid');
+        if ($newBalance > 0 && $bill->due_date && $bill->due_date->lt(today())) {
+            $newStatus = 'overdue'; // still owing after the due date (24 Nov 2026)
+        }
 
         $bill->update([
             'paid_amount' => $newPaid,

@@ -94,6 +94,26 @@ class ChartOfAccountController extends Controller
         }
 
         $validated = $request->validate($rules);
+        // an unticked box sends nothing, so "Account Active" could never be switched off before
+        $validated['is_active'] = $request->boolean('is_active');
+
+        // 24 Nov 2026: an account with postings keeps its type (changing asset <-> revenue etc. would flip its history)
+        if (isset($validated['account_type']) && $validated['account_type'] !== $account->account_type && $account->journalLines()->exists()) {
+            return back()->withInput()->with('error', "{$account->account_code} already has postings, so its type can't be changed. Create a new account instead.");
+        }
+        // no loops: an account can't be its own parent, or sit under one of its own sub-accounts
+        $parentId = $validated['parent_id'] ?? null;
+        for ($p = $parentId, $guard = 0; $p && $guard < 100; $guard++) {
+            if ((int) $p === (int) $account->id) {
+                return back()->withInput()->with('error', 'An account cannot be placed under itself or under one of its own sub-accounts.');
+            }
+            $p = ChartOfAccount::whereKey($p)->value('parent_id');
+        }
+        // a bank's ledger, or the receivable / payable control accounts, stay active
+        if (array_key_exists('is_active', $validated) && !$validated['is_active']
+            && (\App\Models\Accounting\BankAccount::where('ledger_account_id', $account->id)->where('is_active', true)->exists() || in_array($account->account_code, ['1130', '2110'], true))) {
+            return back()->withInput()->with('error', 'This account is used by an active bank account or is a control account, so it cannot be switched off.');
+        }
 
         $account->update($validated);
 

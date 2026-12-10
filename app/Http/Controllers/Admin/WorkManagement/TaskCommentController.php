@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\TaskComment;
 use App\Models\Tasks;
 use App\Models\TaskActivityLog;
+use App\Support\WorkManagement\WorkAccess;
 use Illuminate\Http\Request;
 
 class TaskCommentController extends Controller
@@ -17,11 +18,15 @@ class TaskCommentController extends Controller
             'comment' => 'required|string',
         ]);
 
-        $uploadedPaths = [];
-        $destinationPath = public_path('uploads/tasks/comments');
-        if (!file_exists($destinationPath)) {
-            mkdir($destinationPath, 0777, true);
+        // only on a task this person may see
+        $task = WorkAccess::task($request->task_id);
+        $parentId = null;
+        if ($request->filled('parent_comment_id')) {
+            $parentId = TaskComment::where('task_id', $task->id)->whereKey((int) $request->parent_comment_id)->value('id');
         }
+
+        $uploadedPaths = [];
+        $skipped = 0;
 
         // Collect all uploaded photos/documents
         $allFiles = [];
@@ -39,12 +44,8 @@ class TaskCommentController extends Controller
         }
 
         foreach ($allFiles as $file) {
-            if ($file && $file->isValid()) {
-                $originalName = $file->getClientOriginalName();
-                $safeName = time() . '_' . uniqid() . '_' . preg_replace('/[^a-zA-Z0-9_\.-]/', '_', $originalName);
-                $file->move($destinationPath, $safeName);
-                $uploadedPaths[] = 'uploads/tasks/comments/' . $safeName;
-            }
+            $saved = WorkAccess::store($file, 'uploads/tasks/comments');
+            if ($saved) $uploadedPaths[] = $saved['path']; else $skipped++;
         }
 
         $docsValue = null;
@@ -55,14 +56,13 @@ class TaskCommentController extends Controller
         }
 
         $comment = TaskComment::create([
-            'task_id' => $request->task_id,
+            'task_id' => $task->id,
             'user_id' => auth()->id(),
             'comment' => $request->comment,
             'documents' => $docsValue,
-            'parent_comment_id' => $request->parent_comment_id ?? null,
+            'parent_comment_id' => $parentId,
         ]);
 
-        $task = Tasks::find($request->task_id);
         if ($task) {
             $fileNote = count($uploadedPaths) > 0 ? " with " . count($uploadedPaths) . " photo(s)/file(s)" : "";
             TaskActivityLog::log(
@@ -74,6 +74,8 @@ class TaskCommentController extends Controller
             );
         }
 
-        return redirect()->back()->with('success', 'Update / Comment posted successfully');
+        \App\Support\WorkManagement\WorkNotify::commented($task, (string) $request->comment);
+
+        return redirect()->back()->with('success', 'Update / Comment posted successfully.' . WorkAccess::skippedNote($skipped));
     }
 }

@@ -164,3 +164,5 @@
         </div>
     </div>
 @endif
+
+@include('admin.hr.attendance._open_tasks')

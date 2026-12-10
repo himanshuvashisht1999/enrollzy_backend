@@ -27,8 +27,18 @@ class InvoicePostingService
     public function postInvoice(SalesInvoice $invoice): SalesInvoice
     {
         return DB::transaction(function () use ($invoice) {
-            if ($invoice->status === 'posted') {
+            // lock the row so two clicks can't post it twice; only a draft can be posted (24 Nov 2026)
+            $fresh = SalesInvoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            if ($fresh->status === 'posted' || $fresh->transaction_id) {
                 throw new Exception("Invoice {$invoice->invoice_number} is already posted.");
+            }
+            if (!in_array($fresh->status, ['draft', 'sent'], true)) {
+                throw new Exception("Invoice {$invoice->invoice_number} is '{$fresh->status}' and can't be posted.");
+            }
+            foreach ($invoice->items as $item) {
+                if ($item->revenue_account_id && optional(ChartOfAccount::find($item->revenue_account_id))->account_type !== 'revenue') {
+                    throw new Exception("Line '{$item->item_name}': the income account must be a revenue account.");
+                }
             }
 
             // Find Accounts Receivable (1130)
@@ -44,7 +54,7 @@ class InvoicePostingService
             // 1. DEBIT: Accounts Receivable (Customer Party)
             $lines[] = [
                 'account_id' => $arAccount->id,
-                'party_id' => $invoice->party_id,
+                'party_id' => $invoice->party_id, // only the receivable line carries the customer, so the customer's balance = what they owe (24 Nov 2026)
                 'debit' => $invoice->total_amount,
                 'credit' => 0.00,
                 'description' => "Sales Invoice {$invoice->invoice_number} to {$invoice->party->name}",
@@ -65,7 +75,7 @@ class InvoicePostingService
                 if ($taxableTotal > 0) {
                     $lines[] = [
                         'account_id' => $accId,
-                        'party_id' => $invoice->party_id,
+                        'party_id' => null,
                         'debit' => 0.00,
                         'credit' => round($taxableTotal, 2),
                         'description' => "Revenue from Invoice {$invoice->invoice_number}",
@@ -80,7 +90,7 @@ class InvoicePostingService
                     ?? ChartOfAccount::where('name', 'like', '%Output CGST%')->firstOrFail();
                 $lines[] = [
                     'account_id' => $cgstAcc->id,
-                    'party_id' => $invoice->party_id,
+                    'party_id' => null,
                     'debit' => 0.00,
                     'credit' => (float) $invoice->cgst_amount,
                     'description' => "Output CGST on Invoice {$invoice->invoice_number}",
@@ -94,7 +104,7 @@ class InvoicePostingService
                     ?? ChartOfAccount::where('name', 'like', '%Output SGST%')->firstOrFail();
                 $lines[] = [
                     'account_id' => $sgstAcc->id,
-                    'party_id' => $invoice->party_id,
+                    'party_id' => null,
                     'debit' => 0.00,
                     'credit' => (float) $invoice->sgst_amount,
                     'description' => "Output SGST on Invoice {$invoice->invoice_number}",
@@ -108,7 +118,7 @@ class InvoicePostingService
                     ?? ChartOfAccount::where('name', 'like', '%Output IGST%')->firstOrFail();
                 $lines[] = [
                     'account_id' => $igstAcc->id,
-                    'party_id' => $invoice->party_id,
+                    'party_id' => null,
                     'debit' => 0.00,
                     'credit' => (float) $invoice->igst_amount,
                     'description' => "Output IGST on Invoice {$invoice->invoice_number}",
@@ -158,6 +168,27 @@ class InvoicePostingService
             if ($totalCreditAR <= 0) {
                 throw new Exception("Payment amount must be greater than zero.");
             }
+            if ($amountReceived < 0 || $tdsDeducted < 0 || $discountAllowed < 0) {
+                throw new Exception('Amounts cannot be negative.');
+            }
+            if (!$bankAccount->is_active) {
+                throw new Exception("Bank account {$bankAccount->account_name} is inactive. Pick an active account.");
+            }
+
+            // 24 Nov 2026: money can only be applied to POSTED invoices of this customer, and never more than what is
+            // still due (the amount + TDS + discount together). Rows are locked so two receipts can't both use the balance.
+            foreach (($data['allocations'] ?? []) as $alloc) {
+                $inv = SalesInvoice::whereKey($alloc['invoice_id'] ?? 0)->lockForUpdate()->first();
+                if (!$inv || (int) $inv->party_id !== (int) $data['party_id']) {
+                    throw new Exception('That invoice does not belong to this customer.');
+                }
+                if ($inv->status !== 'posted') {
+                    throw new Exception("Invoice {$inv->invoice_number} is not posted yet. Post it first, then record the payment.");
+                }
+                if (round((float) $alloc['amount'], 2) > round((float) $inv->balance_due, 2)) {
+                    throw new Exception("Amount + TDS + discount (₹" . number_format((float) $alloc['amount'], 2) . ") is more than the ₹" . number_format((float) $inv->balance_due, 2) . " still due on {$inv->invoice_number}.");
+                }
+            }
 
             // Find Accounts Receivable (1130)
             $arAccount = ChartOfAccount::where('account_code', '1130')->firstOrFail();
@@ -167,7 +198,7 @@ class InvoicePostingService
             // 1. DEBIT: Bank Account
             $lines[] = [
                 'account_id' => $bankAccount->ledger_account_id,
-                'party_id' => $data['party_id'],
+                'party_id' => null,
                 'debit' => $amountReceived,
                 'credit' => 0.00,
                 'description' => "Payment received via {$bankAccount->account_name}" . (!empty($data['reference_number']) ? " (Ref: {$data['reference_number']})" : ""),
@@ -181,7 +212,7 @@ class InvoicePostingService
 
                 $lines[] = [
                     'account_id' => $tdsRecAccount->id,
-                    'party_id' => $data['party_id'],
+                    'party_id' => null,
                     'debit' => $tdsDeducted,
                     'credit' => 0.00,
                     'description' => "TDS Deducted by customer on receipt",
@@ -192,12 +223,13 @@ class InvoicePostingService
 
             // 3. DEBIT: Discount Allowed (5810 / Expense) if discount was given
             if ($discountAllowed > 0) {
-                $discountAccount = ChartOfAccount::where('account_code', '5810')->first()
-                    ?? ChartOfAccount::where('account_type', 'expense')->firstOrFail();
+                // 24 Nov 2026 (Phase 3): its own "Discount Allowed" expense account (it used to go to 5810 Bank fees)
+                $discountAccount = $this->engine->systemAccount('Discount Allowed', 'expense', ['5820', '5830', '5890', '5990'], '5800',
+                    'Cash discounts given to customers on payment.');
 
                 $lines[] = [
                     'account_id' => $discountAccount->id,
-                    'party_id' => $data['party_id'],
+                    'party_id' => null,
                     'debit' => $discountAllowed,
                     'credit' => 0.00,
                     'description' => "Cash discount allowed on payment receipt",
@@ -239,9 +271,13 @@ class InvoicePostingService
 
                     if ($allocAmt > 0) {
                         $invoice = SalesInvoice::find($invId);
-                        if ($invoice) {
+                        if ($invoice && $invoice->status === 'posted') {
                             $this->applyAllocationToInvoice($invoice, $transaction->id, $allocAmt, $data['payment_date'] ?? now()->toDateString());
                             $remainingToAllocate -= $allocAmt;
+                            // the customer's TDS on this invoice (for the TDS report)
+                            if ($tdsDeducted > 0 && count($allocationsInput) === 1) {
+                                $invoice->increment('tds_deducted', $tdsDeducted);
+                            }
                         }
                     }
                 }
@@ -280,9 +316,12 @@ class InvoicePostingService
             'notes' => "Allocated against Invoice {$invoice->invoice_number}",
         ]);
 
-        $newPaid = $invoice->paid_amount + $amount;
-        $newBalance = max(0, $invoice->total_amount - $newPaid);
+        $newPaid = round($invoice->paid_amount + $amount, 2);
+        $newBalance = max(0, round($invoice->total_amount - $newPaid, 2));
         $newStatus = $newBalance <= 0 ? 'paid' : ($newPaid > 0 ? 'partially_paid' : 'unpaid');
+        if ($newBalance > 0 && $invoice->due_date && $invoice->due_date->lt(today())) {
+            $newStatus = 'overdue'; // still owing after the due date (24 Nov 2026)
+        }
 
         $invoice->update([
             'paid_amount' => $newPaid,

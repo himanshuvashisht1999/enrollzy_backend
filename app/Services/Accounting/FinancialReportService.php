@@ -30,7 +30,7 @@ class FinancialReportService
             // Aggregate journal lines up to toDate
             $query = JournalEntryLine::where('account_id', $acc->id)
                 ->whereHas('journalEntry', function ($q) use ($toDate, $fromDate) {
-                    $q->where('status', 'posted')
+                    $q->whereIn('status', ['posted', 'reversed'])
                       ->where('journal_date', '<=', $toDate);
                 });
 
@@ -104,7 +104,7 @@ class FinancialReportService
         foreach ($revenueAccounts as $acc) {
             $lines = JournalEntryLine::where('account_id', $acc->id)
                 ->whereHas('journalEntry', function ($q) use ($fromDate, $toDate) {
-                    $q->where('status', 'posted')
+                    $q->whereIn('status', ['posted', 'reversed'])
                       ->whereBetween('journal_date', [$fromDate, $toDate]);
                 })->get();
 
@@ -132,7 +132,7 @@ class FinancialReportService
         foreach ($expenseAccounts as $acc) {
             $lines = JournalEntryLine::where('account_id', $acc->id)
                 ->whereHas('journalEntry', function ($q) use ($fromDate, $toDate) {
-                    $q->where('status', 'posted')
+                    $q->whereIn('status', ['posted', 'reversed'])
                       ->whereBetween('journal_date', [$fromDate, $toDate]);
                 })->get();
 
@@ -160,7 +160,7 @@ class FinancialReportService
         foreach ($taxAccounts as $acc) {
             $lines = JournalEntryLine::where('account_id', $acc->id)
                 ->whereHas('journalEntry', function ($q) use ($fromDate, $toDate) {
-                    $q->where('status', 'posted')
+                    $q->whereIn('status', ['posted', 'reversed'])
                       ->whereBetween('journal_date', [$fromDate, $toDate]);
                 })->get();
 
@@ -212,7 +212,7 @@ class FinancialReportService
         foreach ($assetAccounts as $acc) {
             $lines = JournalEntryLine::where('account_id', $acc->id)
                 ->whereHas('journalEntry', function ($q) use ($asOfDate) {
-                    $q->where('status', 'posted')
+                    $q->whereIn('status', ['posted', 'reversed'])
                       ->where('journal_date', '<=', $asOfDate);
                 })->get();
 
@@ -240,7 +240,7 @@ class FinancialReportService
         foreach ($liabilityAccounts as $acc) {
             $lines = JournalEntryLine::where('account_id', $acc->id)
                 ->whereHas('journalEntry', function ($q) use ($asOfDate) {
-                    $q->where('status', 'posted')
+                    $q->whereIn('status', ['posted', 'reversed'])
                       ->where('journal_date', '<=', $asOfDate);
                 })->get();
 
@@ -268,7 +268,7 @@ class FinancialReportService
         foreach ($equityAccounts as $acc) {
             $lines = JournalEntryLine::where('account_id', $acc->id)
                 ->whereHas('journalEntry', function ($q) use ($asOfDate) {
-                    $q->where('status', 'posted')
+                    $q->whereIn('status', ['posted', 'reversed'])
                       ->where('journal_date', '<=', $asOfDate);
                 })->get();
 
@@ -303,6 +303,10 @@ class FinancialReportService
             'equity_rows' => $equityRows,
             'total_direct_equity' => round($totalDirectEquity, 2),
             'cumulative_net_profit' => round($cumulativeNetProfit, 2),
+            // 28 Nov 2026: the same profit split at the start of the financial year (1 April) that contains $asOfDate
+            'fy_start' => $fyStart = \App\Support\Accounting\AccountingSettings::fyStart($asOfDate),
+            'profit_this_year' => $thisYear = round($this->getProfitAndLoss($fyStart, $asOfDate)['net_profit'], 2),
+            'profit_earlier_years' => round($cumulativeNetProfit - $thisYear, 2),
             'total_equity' => round($totalEquity, 2),
             'total_liabilities_and_equity' => round($totalLiabilitiesAndEquity, 2),
             'is_balanced' => $isBalanced,
@@ -322,7 +326,7 @@ class FinancialReportService
         // Calculate Opening Balance prior to fromDate
         $priorLines = JournalEntryLine::where('account_id', $accountId)
             ->whereHas('journalEntry', function ($q) use ($fromDate) {
-                $q->where('status', 'posted')
+                $q->whereIn('status', ['posted', 'reversed'])
                   ->where('journal_date', '<', $fromDate);
             })->get();
 
@@ -336,7 +340,7 @@ class FinancialReportService
         $periodLines = JournalEntryLine::with(['journalEntry', 'party'])
             ->where('account_id', $accountId)
             ->whereHas('journalEntry', function ($q) use ($fromDate, $toDate) {
-                $q->where('status', 'posted')
+                $q->whereIn('status', ['posted', 'reversed'])
                   ->whereBetween('journal_date', [$fromDate, $toDate]);
             })
             ->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_entry_id')
@@ -442,6 +446,21 @@ class FinancialReportService
             $grandTotal['total'] += $balance;
         }
 
+        // 29 Nov 2026: customer invoices made in the Billing module (where the real invoices are made)
+        foreach (\App\Support\Accounting\BillingReceivables::open($asOfDate) as $b) {
+            $k = 'billing-' . $b['key'];
+            $parties[$k] = $parties[$k] ?? ['party_id' => null, 'party_name' => $b['name'], 'source' => 'Billing', 'invoices' => [],
+                'current' => 0.00, 'age_1_30' => 0.00, 'age_31_60' => 0.00, 'age_61_90' => 0.00, 'age_90_plus' => 0.00, 'total' => 0.00];
+            $overdueDays = -$refDate->diffInDays(Carbon::parse($b['due_date']), false);
+            $bucket = $overdueDays <= 0 ? 'current' : ($overdueDays <= 30 ? 'age_1_30' : ($overdueDays <= 60 ? 'age_31_60' : ($overdueDays <= 90 ? 'age_61_90' : 'age_90_plus')));
+            $parties[$k][$bucket] += $b['balance'];
+            $grandTotal[$bucket] += $b['balance'];
+            $parties[$k]['total'] += $b['balance'];
+            $grandTotal['total'] += $b['balance'];
+            $parties[$k]['invoices'][] = ['number' => $b['number'], 'url' => $b['url'], 'balance' => $b['balance'], 'due_date' => $b['due_date']];
+        }
+        uasort($parties, fn ($a, $b) => $b['total'] <=> $a['total']);
+
         return [
             'as_of_date' => $asOfDate,
             'parties' => array_values($parties),
@@ -536,9 +555,11 @@ class FinancialReportService
             'total' => (float) $invoices->sum('total_tax'),
         ];
 
+        // 24 Nov 2026 (Phase 3): input GST only from registered suppliers (with a GSTIN), as in the bill posting
         $bills = VendorBill::with('party')
             ->where('status', 'posted')
             ->whereBetween('bill_date', [$fromDate, $toDate])
+            ->whereHas('party', fn ($q) => $q->whereNotNull('gstin')->where('gstin', '!=', ''))
             ->get();
 
         $inputGst = [
@@ -600,6 +621,123 @@ class FinancialReportService
             'tds_payable_total' => round($tdsPayableTotal, 2),
             'invoices_with_tds' => $invoicesWithTds,
             'tds_receivable_total' => round($tdsReceivableTotal, 2),
+        ];
+    }
+
+    // ---------------------------------------------------------------- 28 Nov 2026 (Phase 4)
+
+    /** Day book: every entry in the period with its lines, oldest first. */
+    public function getDayBook(string $fromDate, string $toDate, ?int $limit = null)
+    {
+        $q = \App\Models\Accounting\JournalEntry::with(['lines.account', 'lines.party', 'transaction'])
+            ->whereIn('status', ['posted', 'reversed'])
+            ->whereBetween('journal_date', [$fromDate, $toDate])
+            ->orderBy('journal_date')->orderBy('id');
+        return $limit ? $q->paginate($limit)->withQueryString() : $q->get();
+    }
+
+    /**
+     * Statement for one party (customer, vendor, founder, investor, employee): every line carrying the party, with the
+     * balance before the period and a running balance. Customers: positive = they owe us. Others: positive = we owe them.
+     */
+    public function getPartyStatement(int $partyId, string $fromDate, string $toDate): array
+    {
+        $party = Party::findOrFail($partyId);
+        $theyOwe = $party->is_customer || !($party->is_vendor || $party->is_investor || $party->is_founder);
+        $sign = fn ($d, $c) => $theyOwe ? $d - $c : $c - $d;
+        $base = fn () => JournalEntryLine::where('party_id', $partyId)
+            ->join('journal_entries', 'journal_entries.id', '=', 'journal_entry_lines.journal_entry_id')
+            ->whereIn('journal_entries.status', ['posted', 'reversed']);
+
+        $prior = $base()->where('journal_entries.journal_date', '<', $fromDate)
+            ->selectRaw('COALESCE(SUM(journal_entry_lines.debit),0) d, COALESCE(SUM(journal_entry_lines.credit),0) c')->first();
+        $opening = round($sign((float) $prior->d, (float) $prior->c), 2);
+
+        $lines = $base()->whereBetween('journal_entries.journal_date', [$fromDate, $toDate])
+            ->with(['account', 'journalEntry'])
+            ->orderBy('journal_entries.journal_date')->orderBy('journal_entry_lines.id')
+            ->select('journal_entry_lines.*')->get();
+
+        $running = $opening; $rows = []; $td = 0; $tc = 0;
+        foreach ($lines as $l) {
+            $d = (float) $l->debit; $c = (float) $l->credit;
+            $td += $d; $tc += $c;
+            $running += $sign($d, $c);
+            $rows[] = ['line' => $l, 'debit' => $d, 'credit' => $c, 'balance' => round($running, 2)];
+        }
+        return [
+            'party' => $party, 'they_owe' => $theyOwe, 'from_date' => $fromDate, 'to_date' => $toDate,
+            'opening_balance' => $opening, 'rows' => $rows,
+            'total_debit' => round($td, 2), 'total_credit' => round($tc, 2), 'closing_balance' => round($running, 2),
+        ];
+    }
+
+    /** Ledger accounts that hold money: every bank / cash account, plus cash-type asset accounts. */
+    public function cashAccountIds(): array
+    {
+        $ids = \App\Models\Accounting\BankAccount::whereNotNull('ledger_account_id')->pluck('ledger_account_id')->all();
+        $more = ChartOfAccount::where('account_type', 'asset')->where(fn ($q) => $q->where('name', 'like', 'Cash%')->orWhere('name', 'like', '%Petty Cash%'))->pluck('id')->all();
+        return array_values(array_unique(array_map('intval', array_merge($ids, $more))));
+    }
+
+    /**
+     * Cash flow (direct method): money in and out of bank / cash accounts in the period, grouped by what was on the
+     * other side of each entry. Operating = income, expenses, customers, suppliers, taxes, salaries.
+     * Investing = fixed assets (codes 12xx). Financing = capital, loans (22xx and founder / investor accounts), dividends.
+     * Moves between two money accounts (transfers) are left out.
+     */
+    public function getCashFlow(string $fromDate, string $toDate): array
+    {
+        $cash = $this->cashAccountIds();
+        $balanceAt = function (string $date, bool $before) use ($cash) {
+            if (!$cash) return 0.0;
+            $r = JournalEntryLine::whereIn('account_id', $cash)
+                ->whereHas('journalEntry', fn ($q) => $q->whereIn('status', ['posted', 'reversed'])->where('journal_date', $before ? '<' : '<=', $date))
+                ->selectRaw('COALESCE(SUM(debit),0) d, COALESCE(SUM(credit),0) c')->first();
+            return round((float) $r->d - (float) $r->c, 2);
+        };
+        $classify = function (ChartOfAccount $a): string {
+            if (str_starts_with((string) $a->account_code, '12')) return 'investing';
+            if ($a->account_type === 'equity' || str_starts_with((string) $a->account_code, '22') || stripos($a->name, 'Dividend') !== false) return 'financing';
+            return 'operating';
+        };
+
+        $groups = ['operating' => [], 'investing' => [], 'financing' => []];
+        $entries = \App\Models\Accounting\JournalEntry::with('lines.account')->whereIn('status', ['posted', 'reversed'])
+            ->whereBetween('journal_date', [$fromDate, $toDate])
+            ->whereHas('lines', fn ($q) => $q->whereIn('account_id', $cash))
+            ->whereDoesntHave('transaction', fn ($q) => $q->where('transaction_type', 'opening_balance'))->get(); // opening amounts are not money moving
+        foreach ($entries as $je) {
+            $cashLines = $je->lines->filter(fn ($l) => in_array((int) $l->account_id, $cash, true));
+            $other = $je->lines->reject(fn ($l) => in_array((int) $l->account_id, $cash, true));
+            $net = (float) $cashLines->sum('debit') - (float) $cashLines->sum('credit'); // + money in, - money out
+            if (abs($net) < 0.005 || $other->isEmpty()) continue; // transfer between money accounts
+            // share the cash amount over the other lines by their size, on the side opposite to the cash
+            $weights = $other->map(fn ($l) => $net > 0 ? (float) $l->credit - (float) $l->debit : (float) $l->debit - (float) $l->credit);
+            $sumW = $weights->sum();
+            foreach ($other->values() as $i => $l) {
+                $w = $weights->values()[$i];
+                $part = abs($sumW) > 0.005 ? $net * $w / $sumW : $net / $other->count();
+                if (abs($part) < 0.005 || !$l->account) continue;
+                $g = $classify($l->account);
+                $k = $l->account->id;
+                $groups[$g][$k] = $groups[$g][$k] ?? ['account' => $l->account, 'in' => 0.0, 'out' => 0.0];
+                if ($part > 0) $groups[$g][$k]['in'] += $part; else $groups[$g][$k]['out'] += -$part;
+            }
+        }
+        $out = [];
+        foreach ($groups as $g => $rows) {
+            uasort($rows, fn ($a, $b) => strcmp((string) $a['account']->account_code, (string) $b['account']->account_code));
+            $rows = array_values(array_map(fn ($r) => ['account' => $r['account'], 'in' => round($r['in'], 2), 'out' => round($r['out'], 2), 'net' => round($r['in'] - $r['out'], 2)], $rows));
+            $out[$g] = ['rows' => $rows, 'net' => round(array_sum(array_column($rows, 'net')), 2)];
+        }
+        $opening = $balanceAt($fromDate, true);
+        $closing = $balanceAt($toDate, false);
+        $netChange = round($out['operating']['net'] + $out['investing']['net'] + $out['financing']['net'], 2);
+        return [
+            'from_date' => $fromDate, 'to_date' => $toDate, 'groups' => $out,
+            'opening_cash' => $opening, 'closing_cash' => $closing, 'net_change' => $netChange,
+            'difference' => round($closing - $opening - $netChange, 2),
         ];
     }
 }

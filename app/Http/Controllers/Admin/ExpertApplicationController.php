@@ -79,6 +79,15 @@ class ExpertApplicationController extends Controller
             ->with('success', 'Approved. ' . $expert->name . ' can now sign in to the expert dashboard. The profile is Private: set the price and slots, then make it Public.');
     }
 
+    /** 3 Dec 2026 (owner): approved, but the expert profile was deleted later: make it again from the application */
+    public function remakeProfile(Request $request, ExpertApplication $application)
+    {
+        $data = $request->validate(['expert_category_id' => 'required|exists:expert_categories,id']);
+        $expert = Applications::remakeProfile($application, (int) $data['expert_category_id'], (int) auth('admin')->id());
+        return redirect()->route('experts.edit', $expert)
+            ->with('success', 'Expert profile made again for ' . $expert->name . '. They can open the expert dashboard now (after signing in again if the page was open). The profile is Private: set the price and slots, then make it Public.');
+    }
+
     /** let a person whose application was not approved apply again now (one more, even past the limit) */
     public function allowReapply(ExpertApplication $application)
     {

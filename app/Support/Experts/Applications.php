@@ -39,6 +39,26 @@ class Applications
         'intro_video_url' => 'Intro video', 'demo_lecture_videos' => 'Sample session videos', 'articles_written' => 'Articles',
     ];
 
+    /**
+     * 25 Nov 2026 (owner's expert Google Form): practice, approach, ethics and contribution answers, in the same profile
+     * JSON (website Applications::CHOICES / ANSWERS). For the team's review only: never copied to the expert on approval.
+     */
+    public const REVIEW_KEYS = [
+        'registered' => 'Registered with a professional body', 'registration_body' => 'Registration body', 'registration_number' => 'Registration number',
+        'works_with' => 'Mainly works with', 'work_settings' => 'Works / has worked at', 'special_needs_experience' => 'Autism / special needs experience',
+        'frequent_cases' => 'Cases they most often handle', 'reduced_fee' => 'Reduced-fee or free sessions',
+        'approach' => 'Their approach', 'why_this_work' => 'Why this profession', 'message_to_students' => 'Message to students',
+        'meaningful_experiences' => 'Meaningful experiences', 'students_challenges' => 'Challenges students face', 'parents_should_know' => 'What parents should understand',
+        'technology_view' => 'Technology and guidance',
+        'ethics_safety' => 'Ethics: minor at risk of self-harm or abuse', 'ethics_referral' => 'Ethics: when they refer or decline',
+        'contribute' => 'Would also contribute', 'on_camera' => 'Comfortable on camera', 'team_note' => 'Note for the team',
+    ];
+
+    public static function reviewOf(ExpertApplication $app): array
+    {
+        return array_intersect_key((array) json_decode((string) $app->profile, true), self::REVIEW_KEYS);
+    }
+
     /** the application's profile sections, only the known keys */
     public static function profileOf(ExpertApplication $app): array
     {
@@ -133,6 +153,28 @@ class Applications
             ExpertDocument::where('application_id', $app->id)->update(['expert_id' => $expert->id]);
             $app->expert_id = $expert->id;
             self::setStatus($app, 'approved', $message, $adminId);
+            return $expert;
+        });
+    }
+
+    /**
+     * 3 Dec 2026 (owner): an approved application whose expert profile was deleted later (the person then sees "Approved" on
+     * the website but cannot open the expert dashboard). Makes the profile again from the application exactly as approval
+     * does (Active, Private, linked to their login and documents); the application stays Approved and gets a staff note.
+     */
+    public static function remakeProfile(ExpertApplication $app, int $categoryId, int $adminId): Expert
+    {
+        abort_unless($app->status === 'approved', 422, 'Only an approved application can get its profile back.');
+        abort_if($app->expert_id && Expert::whereKey($app->expert_id)->exists(), 422, 'This application already has its expert profile.');
+        return DB::transaction(function () use ($app, $categoryId, $adminId) {
+            $status = $app->status; $decidedAt = $app->decided_at; $decidedBy = $app->decided_by;
+            $old = $app->expert_id;
+            $expert = self::approve($app, $categoryId, null, $adminId);   // same profile-building as the first approval
+            // approve() logs a status note and re-dates the decision: keep the original decision, write a clear note instead
+            $app->forceFill(['status' => $status, 'decided_at' => $decidedAt, 'decided_by' => $decidedBy])->save();
+            \App\Models\ExpertApplicationNote::where('application_id', $app->id)->latest('id')->limit(1)->delete();
+            self::note($app, 'staff', 'The expert profile' . ($old ? ' #' . $old : '') . ' had been deleted. Made it again from this application (profile #' . $expert->id . ', Private): set the price and slots, then make it Public.',
+                ['admin_id' => $adminId, 'internal' => true]);
             return $expert;
         });
     }

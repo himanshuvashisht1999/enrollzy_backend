@@ -57,14 +57,20 @@ class LeadFlags
             }
         }
 
-        // the team lead (or anyone above) calling the lead closes its open escalation
-        $open = DB::table('lead_escalations')->where('customer_id', $customerId)->where('status', 'open')->get();
-        foreach ($open as $e) {
-            if ($e->raised_by != $caller->id && ($e->team_lead_id == $caller->id || in_array((int) $e->raised_by, $this->cc->below($caller->id), true))) {
-                DB::table('lead_escalations')->where('id', $e->id)->update(['status' => 'resolved', 'resolved_by' => $caller->id, 'resolved_at' => now(),
-                    'resolution' => 'Called the lead' . ($request->filled('remark') ? ': ' . mb_substr(strip_tags((string) $request->remark), 0, 400) : ''), 'updated_at' => now()]);
-                $notes[] = 'escalation closed';
-                $this->log($customerId, $caller->id, 'escalation_resolved', 'Called the escalated lead');
+        // 2 Dec 2026 (owner): a call no longer closes the escalation; its status and comment go into the escalation's
+        // thread (both sides see it) and someone closes it by hand (App\Support\Calling\Escalations)
+        if (Escalations::ready()) {
+            $statusName = $request->filled('status_id') ? DB::table('calling_status')->where('id', $request->status_id)->value('name') : null;
+            if (app(Escalations::class)->addCall($customerId, $caller, $statusName, $request->input('remark'))) $notes[] = 'added to the escalation';
+        } else {
+            $open = DB::table('lead_escalations')->where('customer_id', $customerId)->where('status', 'open')->get();
+            foreach ($open as $e) {
+                if ($e->raised_by != $caller->id && ($e->team_lead_id == $caller->id || in_array((int) $e->raised_by, $this->cc->below($caller->id), true))) {
+                    DB::table('lead_escalations')->where('id', $e->id)->update(['status' => 'resolved', 'resolved_by' => $caller->id, 'resolved_at' => now(),
+                        'resolution' => 'Called the lead' . ($request->filled('remark') ? ': ' . mb_substr(strip_tags((string) $request->remark), 0, 400) : ''), 'updated_at' => now()]);
+                    $notes[] = 'escalation closed';
+                    $this->log($customerId, $caller->id, 'escalation_resolved', 'Called the escalated lead');
+                }
             }
         }
 
@@ -97,7 +103,7 @@ class LeadFlags
 
     public function canResolve(Admin $by, object $e): bool
     {
-        return $this->cc->role($by) === 'admin' || $e->team_lead_id == $by->id || in_array((int) $e->raised_by, $this->cc->below($by->id), true);
+        return $this->cc->role($by) === 'admin' || $e->team_lead_id == $by->id || $e->raised_by == $by->id || in_array((int) $e->raised_by, $this->cc->below($by->id), true); // 2 Dec 2026: the raiser too
     }
 
     /** open escalations sent to a person (or, for an admin, from anyone in their scope), newest first */

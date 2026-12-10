@@ -39,14 +39,21 @@ class OrganisationBlockApiController extends Controller
 
         $blocks = [];
         foreach ($this->presenter->visible()->whereIn('id', $counsellingIds)->with('conductingBody')->orderBy('name')->get() as $c) {
-            $cycle = $this->presenter->cycleFor($c);          // only the cycle students can see
+            $current = $this->presenter->cycleFor($c);          // only the cycle students can see
+            if (!$current) continue;
+            // the current cycle first; when it has nothing for this college yet (e.g. JoSAA 2027 before its seat matrix is out),
+            // the latest public cycle that does (JoSAA 2026), shown with its own year
+            $candidates = collect([$current])->concat(CounsellingCycle::where('counselling_id', $c->id)->where('is_public', true)
+                ->whereIn('id', $cycleIds)->where('id', '<>', $current->id)->where('year', '<=', $current->year)->orderByDesc('year')->orderByDesc('id')->get());
+            $cycle = null; $participants = collect();
+            foreach ($candidates as $cand) {
+                $participants = Participant::where('cycle_id', $cand->id)->where('organisation_id', $org->id)
+                    ->join('courses', 'courses.id', '=', 'cns_participants.course_id')->join('cns_quotas', 'cns_quotas.id', '=', 'cns_participants.quota_id')
+                    ->select('cns_participants.*', 'courses.name as course_name', 'courses.slug as course_slug', 'cns_quotas.name as quota_name')
+                    ->orderBy('courses.name')->get();
+                if ($participants->isNotEmpty()) { $cycle = $cand; break; }
+            }
             if (!$cycle) continue;
-
-            $participants = Participant::where('cycle_id', $cycle->id)->where('organisation_id', $org->id)
-                ->join('courses', 'courses.id', '=', 'cns_participants.course_id')->join('cns_quotas', 'cns_quotas.id', '=', 'cns_participants.quota_id')
-                ->select('cns_participants.*', 'courses.name as course_name', 'courses.slug as course_slug', 'cns_quotas.name as quota_name')
-                ->orderBy('courses.name')->get();
-            if ($participants->isEmpty()) continue;
 
             $rounds = $cycle->rounds()->get(['id', 'name', 'sort_order'])->keyBy('id');
             $cutoffs = Cutoff::where('organisation_id', $org->id)->whereIn('round_id', $rounds->keys())

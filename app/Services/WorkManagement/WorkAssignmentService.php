@@ -70,6 +70,14 @@ class WorkAssignmentService
             $task->milestone
         );
 
+        // email the person (or the team members) the work landed on
+        $how = $role === 'Delegated Assignee' ? 'delegated to you' : 'assigned to you';
+        if ($assigneeType === 'internal_user') {
+            \App\Support\WorkManagement\WorkNotify::assigned($task, [(int) $assigneeId], [], $how);
+        } elseif ($assigneeType === 'internal_team') {
+            \App\Support\WorkManagement\WorkNotify::assigned($task, [], [(int) $assigneeId], $how . 'r team');
+        }
+
         return $assignee;
     }
 
@@ -134,6 +142,8 @@ class WorkAssignmentService
             $newName,
             ['reason' => $reason, 'previous_user_id' => $prevAssignee ? $prevAssignee->user_id : null, 'new_user_id' => $newUserId]
         );
+
+        \App\Support\WorkManagement\WorkNotify::assigned($task, [(int) $newUserId], [], 'reassigned to you');
 
         return $newAssignee;
     }

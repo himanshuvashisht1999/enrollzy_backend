@@ -21,6 +21,9 @@ class VendorBillController extends Controller
     protected BillPostingService $billPostingService;
     protected AccountingEngineService $engine;
 
+    /** 28 Nov 2026 (Phase 4): the draft being edited (update() reuses store()). */
+    private ?VendorBill $editing = null;
+
     public function __construct(BillPostingService $billPostingService, AccountingEngineService $engine)
     {
         $this->billPostingService = $billPostingService;
@@ -29,6 +32,7 @@ class VendorBillController extends Controller
 
     public function index(Request $request)
     {
+        \App\Support\Accounting\AccountingSettings::markOverdue(); // 24 Nov 2026: overdue was never set before
         $query = VendorBill::with(['party', 'creator', 'poster', 'tdsRate']);
 
         if ($request->filled('status')) {
@@ -91,13 +95,46 @@ class VendorBillController extends Controller
             'items.*.expense_account_id' => 'nullable|exists:chart_of_accounts,id',
         ]);
 
+        // 24 Nov 2026: bill lines use expense accounts and GST rates; the TDS box takes a TDS rate
+        foreach ($validated['items'] as $i => $item) {
+            if (!empty($item['expense_account_id']) && !ChartOfAccount::whereKey($item['expense_account_id'])->where('account_type', 'expense')->where('is_active', true)->exists()) {
+                return back()->withInput()->with('error', 'Line ' . ($i + 1) . ': please pick an active expense account.');
+            }
+            if (!empty($item['tax_rate_id']) && !TaxRate::whereKey($item['tax_rate_id'])->where('tax_type', 'gst')->exists()) {
+                return back()->withInput()->with('error', 'Line ' . ($i + 1) . ': please pick a GST rate.');
+            }
+        }
+        if (!empty($validated['tds_rate_id']) && !TaxRate::whereKey($validated['tds_rate_id'])->where('tax_type', 'tds')->exists()) {
+            return back()->withInput()->with('error', 'Please pick a TDS rate in the TDS box.');
+        }
+        // 24 Nov 2026 (Phase 3): the supplier's invoice number is required and the same one can't be entered twice
+        $ref = trim((string) ($validated['vendor_bill_ref'] ?? ''));
+        if ($ref === '') {
+            return back()->withInput()->with('error', "Please enter the supplier's invoice number, so the same bill can't be entered (and paid) twice.");
+        }
+        $dup = VendorBill::where('party_id', $validated['party_id'])->where('status', '!=', 'cancelled')
+            ->when($this->editing, fn ($q) => $q->whereKeyNot($this->editing->id))
+            ->whereRaw('LOWER(TRIM(vendor_bill_ref)) = ?', [mb_strtolower($ref)])->first();
+        if ($dup) {
+            return back()->withInput()->with('error', "This supplier's invoice {$ref} is already entered as {$dup->bill_number}.");
+        }
+        $validated['vendor_bill_ref'] = $ref;
+
         $bill = DB::transaction(function () use ($request, $validated) {
             $party = Party::findOrFail($validated['party_id']);
-            $billNumber = $this->engine->generateNumber('BILL', 'vendor_bills', 'bill_number');
+            $billNumber = $this->editing ? $this->editing->bill_number : $this->engine->generateNumber('BILL', 'vendor_bills', 'bill_number');
             $adminId = Auth::guard('admin')->id() ?? 1;
 
-            $companyStateCode = config('app.company_state_code', '07');
-            $vendorStateCode = $party->state_code ?? '07';
+            // 24 Nov 2026 (Phase 3): real company / vendor states instead of assuming Delhi (07)
+            $companyStateCode = \App\Support\Accounting\AccountingSettings::companyStateCode();
+            $vendorStateCode = \App\Support\Accounting\AccountingSettings::partyStateCode($party);
+            $hasGst = collect($validated['items'])->contains(fn ($i) => !empty($i['tax_rate_id']));
+            if ($hasGst && !$companyStateCode) {
+                throw new \Illuminate\Http\Exceptions\HttpResponseException(back()->withInput()->with('error', "Set the company's GST state in Accounting > Settings first."));
+            }
+            if ($hasGst && !$vendorStateCode) {
+                throw new \Illuminate\Http\Exceptions\HttpResponseException(back()->withInput()->with('error', "Add {$party->name}'s state code or GSTIN first, so CGST+SGST or IGST can be worked out."));
+            }
             $isInterState = ($vendorStateCode !== $companyStateCode);
 
             $subtotal = 0.00;
@@ -172,7 +209,7 @@ class VendorBillController extends Controller
             $totalAmount = $subtotal + $totalTax;
             $netPayable = max(0, $totalAmount - $tdsAmount);
 
-            $vendorBill = VendorBill::create([
+            $vendorBillData = [
                 'bill_number' => $billNumber,
                 'vendor_bill_ref' => $validated['vendor_bill_ref'] ?? null,
                 'party_id' => $party->id,
@@ -194,7 +231,18 @@ class VendorBillController extends Controller
                 'status' => 'draft',
                 'notes' => $validated['notes'] ?? null,
                 'created_by' => $adminId,
-            ]);
+            ];
+            if ($this->editing) {
+                $vendorBill = VendorBill::whereKey($this->editing->id)->lockForUpdate()->firstOrFail();
+                if ($vendorBill->status !== 'draft') {
+                    throw new \Illuminate\Http\Exceptions\HttpResponseException(redirect()->route('admin.accounting.bills.show', $vendorBill->id)->with('error', 'Only drafts can be edited.'));
+                }
+                unset($vendorBillData['created_by']);
+                $vendorBill->update($vendorBillData);
+                $vendorBill->items()->delete();
+            } else {
+                $vendorBill = VendorBill::create($vendorBillData);
+            }
 
             foreach ($itemsData as $itemData) {
                 $vendorBill->items()->create($itemData);
@@ -208,7 +256,7 @@ class VendorBillController extends Controller
         });
 
         return redirect()->route('admin.accounting.bills.show', $bill->id)
-            ->with('success', 'Vendor Bill created successfully.');
+            ->with('success', $this->editing ? 'Bill ' . $bill->bill_number . ' updated.' : 'Vendor Bill created successfully.');
     }
 
     public function show($id)
@@ -233,9 +281,80 @@ class VendorBillController extends Controller
         }
     }
 
+    /**
+     * 24 Nov 2026 (Phase 3): delete a draft, or cancel a posted bill that has no payments (its entry is reversed).
+     */
+    public function destroy($id)
+    {
+        $bill = VendorBill::findOrFail($id);
+        if (!in_array($bill->status, ['draft', 'received'], true)) {
+            return redirect()->back()->with('error', 'Only draft bills can be deleted. Use Cancel for a posted bill.');
+        }
+        DB::transaction(function () use ($bill) {
+            $bill->items()->delete();
+            $bill->delete();
+        });
+        return redirect()->route('admin.accounting.bills.index')->with('success', "Draft bill {$bill->bill_number} deleted.");
+    }
+
+    public function cancel(Request $request, $id)
+    {
+        $reason = mb_substr(trim((string) $request->input('reason')), 0, 500) ?: 'Cancelled';
+        try {
+            DB::transaction(function () use ($id, $reason) {
+                $bill = VendorBill::whereKey($id)->lockForUpdate()->firstOrFail();
+                if (\App\Services\Accounting\CreditNoteService::notes('VendorBillDebit', $bill->id)->isNotEmpty()) {
+                    throw new Exception('This bill has a debit note, so it cannot be cancelled as a whole. Issue a debit note for the rest instead.');
+                }
+                if ($bill->status !== 'posted' || !$bill->transaction) {
+                    throw new Exception('Only posted bills can be cancelled.');
+                }
+                if ((float) $bill->paid_amount > 0 || $bill->paymentAllocations()->exists()) {
+                    throw new Exception('This bill already has payments, so it cannot be cancelled.');
+                }
+                $this->engine->reverseTransaction($bill->transaction, "Bill {$bill->bill_number} cancelled: {$reason}", true);
+                $bill->update([
+                    'status' => 'cancelled',
+                    'balance_due' => 0,
+                    'payment_status' => 'unpaid',
+                    'notes' => trim(($bill->notes ? $bill->notes . "\n" : '') . 'Cancelled ' . now()->format('d M Y') . ': ' . $reason),
+                ]);
+            });
+        } catch (Exception $e) {
+            return redirect()->back()->with('error', 'Cancel failed: ' . $e->getMessage());
+        }
+        return redirect()->back()->with('success', 'Bill cancelled. Its entry was reversed, so the books are as before.');
+    }
+
+    /** 28 Nov 2026 (Phase 4): drafts can be edited (same form, filled in). Posted documents are cancelled and entered again. */
+    public function edit($id)
+    {
+        $doc = VendorBill::with('items')->findOrFail($id);
+        if ($doc->status !== 'draft') {
+            return redirect()->route('admin.accounting.bills.show', $id)->with('error', 'Only drafts can be edited. Cancel a posted document and enter the correct one.');
+        }
+        $view = $this->create();
+        return $view->with('draft', $doc)->with('nextBillNumber', $doc->bill_number);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $doc = VendorBill::findOrFail($id);
+        if ($doc->status !== 'draft') {
+            return redirect()->route('admin.accounting.bills.show', $id)->with('error', 'Only drafts can be edited.');
+        }
+        $this->editing = $doc;
+        return $this->store($request);
+    }
+
     public function recordPayment(Request $request, $id)
     {
         $bill = VendorBill::findOrFail($id);
+
+        // 24 Nov 2026: no money leaves the bank against a bill that was never posted
+        if ($bill->status !== 'posted') {
+            return redirect()->back()->with('error', "Bill {$bill->bill_number} is not posted yet. Post it first, then record the payment.");
+        }
 
         $validated = $request->validate([
             'bank_account_id' => 'required|exists:bank_accounts,id',
@@ -244,6 +363,11 @@ class VendorBillController extends Controller
             'reference_number' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
         ]);
+
+        // 24 Nov 2026 (Phase 3): a payment can't be dated before its bill
+        if ($validated['payment_date'] < $bill->bill_date->toDateString()) {
+            return redirect()->back()->withInput()->with('error', 'The payment date is before the bill date (' . $bill->bill_date->format('d M Y') . ').');
+        }
 
         try {
             $this->billPostingService->recordBillPayment([
@@ -262,5 +386,17 @@ class VendorBillController extends Controller
         } catch (Exception $e) {
             return redirect()->back()->with('error', 'Payment failed: ' . $e->getMessage());
         }
+    }
+
+    /** 28 Nov 2026 (Phase 4): Debit note for part or all of the unpaid amount. */
+    public function debitNote(Request $request, $id)
+    {
+        $v = $request->validate(['amount' => 'required|numeric|min:0.01', 'reason' => 'required|string|max:300', 'date' => 'required|date|before_or_equal:today']);
+        try {
+            $t = app(\App\Services\Accounting\CreditNoteService::class)->debitBill((int) $id, (float) $v['amount'], $v['reason'], $v['date']);
+        } catch (Exception $e) {
+            return redirect()->back()->with('error', 'Debit note failed: ' . $e->getMessage());
+        }
+        return redirect()->back()->with('success', "Debit note {$t->transaction_number} posted.");
     }
 }

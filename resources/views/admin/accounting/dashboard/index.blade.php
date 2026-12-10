@@ -10,10 +10,13 @@
             <h3 class="fw-bold mb-1"><i class="fas fa-coins text-warning me-2"></i>Accounting & Finance</h3>
             <p class="text-muted small mb-0">Double-Entry Ledger, Financial Statements & Statutory Tax Management</p>
         </div>
-        <div class="d-flex gap-2">
-            <a href="{{ route('admin.accounting.invoices.create') }}" class="btn btn-primary btn-sm">
-                <i class="fas fa-file-invoice me-1"></i> New Sales Invoice
-            </a>
+        <div class="d-flex flex-wrap gap-2">
+            {{-- 29 Nov 2026: customer invoices are made in the Billing module --}}
+            @if(Route::has('admin.billing.invoices.create') && auth()->user()?->can('billing-invoices-browse'))
+                <a href="{{ route('admin.billing.invoices.create') }}" class="btn btn-primary btn-sm">
+                    <i class="fas fa-file-invoice me-1"></i> New Invoice (Billing)
+                </a>
+            @endif
             <a href="{{ route('admin.accounting.bills.create') }}" class="btn btn-outline-primary btn-sm">
                 <i class="fas fa-file-invoice-dollar me-1"></i> New Vendor Bill
             </a>
@@ -23,8 +26,36 @@
             <a href="{{ route('admin.accounting.journals.create') }}" class="btn btn-outline-dark btn-sm">
                 <i class="fas fa-book me-1"></i> Journal Voucher
             </a>
+            @can('accounting-settings-manage')
+                <a href="{{ route('admin.accounting.settings.edit') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="fas fa-cog me-1"></i> Settings
+                </a>
+            @endcan
         </div>
     </div>
+
+    {{-- 24 Nov 2026 (Phase 3) --}}
+    @if(!empty($lockDate))
+        <div class="alert alert-secondary py-2 small"><i class="fas fa-lock me-1"></i> Books are locked up to {{ \Carbon\Carbon::parse($lockDate)->format('d M Y') }}.</div>
+    @endif
+    @if(!empty($pendingJournals))
+        <div class="alert alert-warning py-2 small"><i class="fas fa-hourglass-half me-1"></i> {{ $pendingJournals }} journal(s) waiting for approval.
+            <a href="{{ route('admin.accounting.journals.index') }}">Open journals</a></div>
+    @endif
+    {{-- 28 Nov 2026 (Phase 4): Billing / salary / expert records that could not be posted --}}
+    @if(!empty($linksLastRun['problem_count']))
+        <div class="alert alert-warning py-2 small"><i class="fas fa-link me-1"></i> {{ $linksLastRun['problem_count'] }} Billing / salary / expert record(s) could not be posted to the books.
+            @can('accounting-settings-manage')<a href="{{ route('admin.accounting.settings.edit') }}">See why</a>@endcan</div>
+    @endif
+    @if(!empty($balanceDrift))
+        <div class="alert alert-danger py-2 small d-flex justify-content-between align-items-center">
+            <span><i class="fas fa-exclamation-triangle me-1"></i> {{ $balanceDrift }} stored balance(s) differ from the journal entries.</span>
+            <form action="{{ route('admin.accounting.recalculate') }}" method="POST" class="d-inline" onsubmit="return confirm('Recalculate all stored balances from the journal entries?');">
+                @csrf
+                <button type="submit" class="btn btn-sm btn-danger">Recalculate from the books</button>
+            </form>
+        </div>
+    @endif
 
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -52,7 +83,7 @@
                     <h3 class="fw-bold text-success mb-1">₹{{ number_format($totalReceivables, 2) }}</h3>
                     <div class="d-flex justify-content-between text-muted small mt-2">
                         <span>Overdue: <strong class="text-danger">₹{{ number_format($overdueReceivables, 2) }}</strong></span>
-                        <a href="{{ route('admin.accounting.invoices.index') }}" class="text-decoration-none">View All <i class="fas fa-chevron-right small"></i></a>
+                        <a href="{{ route('admin.accounting.reports.customer_ageing') }}" class="text-decoration-none">View All <i class="fas fa-chevron-right small"></i></a>
                     </div>
                 </div>
             </div>
@@ -246,17 +277,17 @@
                             </thead>
                             <tbody>
                                 @forelse($overdueInvoices as $inv)
+                                    {{-- 29 Nov 2026: Accounting and Billing invoices --}}
                                     <tr>
                                         <td>
-                                            <a href="{{ route('admin.accounting.invoices.show', $inv->id) }}" class="fw-bold text-decoration-none">
-                                                {{ $inv->invoice_number }}
-                                            </a>
+                                            @if($inv['url'])<a href="{{ $inv['url'] }}" class="fw-bold text-decoration-none">{{ $inv['number'] }}</a>@else<span class="fw-bold">{{ $inv['number'] }}</span>@endif
+                                            @if($inv['source'])<span class="badge bg-info-subtle text-info ms-1">{{ $inv['source'] }}</span>@endif
                                         </td>
-                                        <td>{{ $inv->party->name ?? 'Customer' }}</td>
-                                        <td class="text-danger fw-bold small">{{ $inv->due_date->format('d M Y') }}</td>
-                                        <td class="fw-bold text-danger">₹{{ number_format($inv->balance_due, 2) }}</td>
+                                        <td>{{ $inv['name'] }}</td>
+                                        <td class="text-danger fw-bold small">{{ \Carbon\Carbon::parse($inv['due_date'])->format('d M Y') }}</td>
+                                        <td class="fw-bold text-danger">₹{{ number_format($inv['balance'], 2) }}</td>
                                         <td>
-                                            <a href="{{ route('admin.accounting.invoices.show', $inv->id) }}" class="btn btn-sm btn-outline-success">Receive</a>
+                                            @if($inv['url'])<a href="{{ $inv['url'] }}" class="btn btn-sm btn-outline-success">Receive</a>@endif
                                         </td>
                                     </tr>
                                 @empty

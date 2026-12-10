@@ -61,6 +61,10 @@
                 @foreach($opt['exams'] as $exam)
                     <option value="{{ $exam }}" {{ in_array($exam, $list('exams_prepared_for'), true) ? 'selected' : '' }}>{{ $exam }}</option>
                 @endforeach
+                {{-- names saved before the Exam Module list stay selectable, so saving never drops them --}}
+                @foreach(array_diff($list('exams_prepared_for'), $opt['exams']->all()) as $savedName)
+                    <option value="{{ $savedName }}" selected>{{ $savedName }}</option>
+                @endforeach
             </select>
         </div>
         <div class="col-md-6">
@@ -121,6 +125,22 @@
         <div class="col-md-4">
             <label class="form-label">Test Link</label>
             <input type="url" name="scholarship_test_url" class="form-control" value="{{ $v('scholarship_test_url') }}" placeholder="https://…" maxlength="255">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Who Can Take It</label>
+            <input type="text" name="scholarship_test_classes" class="form-control" value="{{ $v('scholarship_test_classes') }}" placeholder="e.g. Classes 5 to 10" maxlength="255">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Test Mode</label>
+            <input type="text" name="scholarship_test_mode" class="form-control" value="{{ $v('scholarship_test_mode') }}" placeholder="e.g. Offline, 2 hours" maxlength="255">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Registration Fee</label>
+            <input type="text" name="scholarship_test_fee" class="form-control" value="{{ $v('scholarship_test_fee') }}" placeholder="e.g. ₹300" maxlength="255">
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">What It Gives</label>
+            <input type="text" name="scholarship_test_benefit" class="form-control" value="{{ $v('scholarship_test_benefit') }}" placeholder="e.g. Up to 90% off course fees" maxlength="255">
         </div>
 
         <div class="col-12"><h6 class="text-muted mt-3 mb-0">Franchise</h6></div>

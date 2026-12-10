@@ -20,6 +20,7 @@ use App\Models\ProjectDocument;
 use App\Models\TaskActivityLog;
 use App\Services\WorkManagement\ProjectMetricsService;
 use App\Services\WorkManagement\WorkHierarchyService;
+use App\Support\WorkManagement\WorkAccess;
 use Illuminate\Http\Request;
 use Yajra\DataTables\DataTables;
 use Illuminate\Support\Facades\Validator;
@@ -58,20 +59,20 @@ class ProjectController extends Controller
             return DataTables::of($query)
                 ->addIndexColumn()
                 ->addColumn('code_title', function ($row) {
-                    $code = $row->project_code ? '<span class="badge bg-light text-primary border me-1">' . $row->project_code . '</span>' : '';
+                    $code = $row->project_code ? '<span class="badge bg-light text-primary border me-1">' . e($row->project_code) . '</span>' : '';
                     $typeName = $row->projectType->name ?? $row->project_type ?? 'Internal';
                     return '<div class="d-flex flex-column">' .
-                           '<a href="' . route('admin.work_management.projects.show', encrypt($row->id)) . '" class="fw-bold text-dark text-decoration-none">' . $code . $row->title . '</a>' .
-                           '<small class="text-muted">' . ($row->project_category->name ?? 'General') . ' &bull; ' . $typeName . '</small>' .
+                           '<a href="' . route('admin.work_management.projects.show', encrypt($row->id)) . '" class="fw-bold text-dark text-decoration-none">' . $code . e($row->title) . '</a>' .
+                           '<small class="text-muted">' . e($row->project_category->name ?? 'General') . ' &bull; ' . e($typeName) . '</small>' .
                            '</div>';
                 })
                 ->addColumn('team_dept', function ($row) {
                     $dept = $row->department->name ?? 'No Dept';
                     $team = $row->team->name ?? 'No Team';
-                    return '<span class="badge bg-soft-info text-info me-1">' . $dept . '</span><span class="badge bg-soft-primary text-primary">' . $team . '</span>';
+                    return '<span class="badge bg-soft-info text-info me-1">' . e($dept) . '</span><span class="badge bg-soft-primary text-primary">' . e($team) . '</span>';
                 })
                 ->addColumn('owner', function ($row) {
-                    return $row->owner->name ?? '<span class="text-muted small">Not Assigned</span>';
+                    return isset($row->owner->name) ? e($row->owner->name) : '<span class="text-muted small">Not Assigned</span>';
                 })
                 ->addColumn('progress_bar', function ($row) {
                     $val = $row->progress ?? 0;
@@ -91,7 +92,7 @@ class ProjectController extends Controller
                         'delayed' => '<span class="badge bg-soft-danger text-danger border border-danger"><i class="fas fa-circle text-danger me-1" style="font-size:6px;"></i> Delayed</span>',
                         'on_hold' => '<span class="badge bg-secondary">On Hold</span>',
                     ];
-                    return $badges[$health] ?? '<span class="badge bg-secondary">' . ucfirst($health) . '</span>';
+                    return $badges[$health] ?? '<span class="badge bg-secondary">' . e(ucfirst($health)) . '</span>';
                 })
                 ->addColumn('timeline', function ($row) {
                     $start = $row->start_date ? date('M d', strtotime($row->start_date)) : '-';
@@ -114,6 +115,7 @@ class ProjectController extends Controller
                     return $btn;
                 })
                 ->rawColumns(['code_title', 'team_dept', 'owner', 'progress_bar', 'health', 'timeline', 'status', 'action'])
+                ->only(['DT_RowIndex', 'id', 'code_title', 'team_dept', 'owner', 'progress_bar', 'health', 'timeline', 'status', 'action'])
                 ->make(true);
         }
 
@@ -153,7 +155,7 @@ class ProjectController extends Controller
             'category_id' => 'required',
             'start_date' => 'required|date',
             'due_date' => 'nullable|date|after_or_equal:start_date',
-            'priority' => 'required',
+            'priority' => 'required|in:' . implode(',', WorkAccess::PRIORITIES),
             'status' => 'required',
         ]);
 
@@ -162,7 +164,7 @@ class ProjectController extends Controller
         }
 
         try {
-            $data = $request->except(['_token', 'internal_members', 'external_org_ids']);
+            $data = $request->only(WorkAccess::PROJECT_FIELDS); // form fields only; owner of record / org set below
             $data['organization_id'] = auth()->user()->organization_id ?? null;
             $data['staff_id'] = auth()->id();
 
@@ -182,8 +184,7 @@ class ProjectController extends Controller
             // Auto project code if empty
             $projCode = !empty($data['project_code']) ? $data['project_code'] : (!empty($data['code']) ? $data['code'] : null);
             if (empty($projCode)) {
-                $count = Project::count() + 1;
-                $projCode = 'PRJ-' . date('ym') . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
+                $projCode = WorkAccess::nextCode(Project::class, 'code', 'PRJ-' . date('ym') . '-');
             }
             $data['code'] = $projCode;
             $data['project_code'] = $projCode;
@@ -232,7 +233,7 @@ class ProjectController extends Controller
 
     public function show($id)
     {
-        $id = decrypt($id);
+        $id = WorkAccess::project($id)->id;
         $project = Project::with([
             'department', 'team.leader', 'owner', 'creator', 'client', 'lead_source', 'project_category', 'projectType',
             'milestones.tasks.activePrimaryAssignee.user',
@@ -252,7 +253,7 @@ class ProjectController extends Controller
     public function edit($id)
     {
         $user = auth()->user();
-        $id = decrypt($id);
+        $id = WorkAccess::project($id)->id;
         $project = Project::with(['members', 'externalMembers', 'projectType', 'project_category'])->findOrFail($id);
         $departments = HrDepartment::all();
         $teamQuery = Team::where('status', 'active');
@@ -272,15 +273,14 @@ class ProjectController extends Controller
 
     public function update(Request $request, $id)
     {
-        $id = decrypt($id);
-        $project = Project::findOrFail($id);
+        $project = WorkAccess::project($id);
 
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'category_id' => 'required',
             'start_date' => 'required|date',
             'due_date' => 'nullable|date|after_or_equal:start_date',
-            'priority' => 'required',
+            'priority' => 'required|in:' . implode(',', WorkAccess::PRIORITIES),
             'status' => 'required',
         ]);
 
@@ -289,7 +289,7 @@ class ProjectController extends Controller
         }
 
         try {
-            $data = $request->except(['_token', '_method', 'internal_members', 'external_org_ids']);
+            $data = $request->only(WorkAccess::PROJECT_FIELDS);
 
             // Sync project type name from ID if provided
             if (!empty($data['project_type_id'])) {
@@ -352,36 +352,46 @@ class ProjectController extends Controller
 
     public function destroy($id)
     {
-        $id = decrypt($id);
-        $project = Project::findOrFail($id);
+        $project = WorkAccess::project($id);
+        // a project that still holds work can't be deleted (its tasks and milestones used to stay behind with no project)
+        $tasks = \App\Models\Tasks::where('project_id', $project->id)->count();
+        $milestones = \App\Models\Milestone::where('project_id', $project->id)->count();
+        if ($tasks || $milestones) {
+            return redirect()->back()->with('error', "This project still has {$tasks} task(s) and {$milestones} milestone(s). Move or delete them first, or set the project to Completed / On Hold instead.");
+        }
         $project->delete();
+        TaskActivityLog::log('deleted', "Project '{$project->title}' deleted by " . auth()->user()->name, null, $project->id);
         return redirect()->route('admin.work_management.projects.index')->with('success', 'Project deleted successfully');
     }
 
     public function uploadDocument(Request $request, $projectId)
     {
-        $projectId = decrypt($projectId);
-        $project = Project::findOrFail($projectId);
+        $project = WorkAccess::project($projectId);
 
         $request->validate([
             'title' => 'required|string|max:255',
             'file' => 'required|file|max:20480',
         ]);
+        if (!WorkAccess::allowedFile($request->file('file'))) {
+            return redirect()->back()->with('error', 'This file type is not allowed. Please upload a document, image, zip, mp3 or mp4 up to 20 MB.');
+        }
 
         if ($request->hasFile('file')) {
-            $file = $request->file('file');
-            $fileName = time() . '_' . $file->getClientOriginalName();
-            $path = $file->storeAs('project_docs', $fileName, 'public');
+            // saved under public/uploads (live has no public/storage link, so storage/... links never opened there)
+            $saved = WorkAccess::store($request->file('file'), 'uploads/projects/documents');
+            if (!$saved) {
+                return redirect()->back()->with('error', 'This file type is not allowed. Please upload a document, image, zip, mp3 or mp4 up to 20 MB.');
+            }
 
             ProjectDocument::create([
                 'organization_id' => auth()->user()->organization_id ?? null,
                 'project_id' => $project->id,
                 'uploaded_by' => auth()->id(),
                 'title' => $request->title,
-                'file_name' => $file->getClientOriginalName(),
-                'file_path' => 'storage/' . $path,
-                'file_type' => $file->getClientOriginalExtension(),
-                'file_size' => $file->getSize(),
+                'file_name' => $saved['name'],
+                'file_path' => $saved['path'],
+                'file_type' => $saved['ext'],
+                'file_size' => $saved['size'],
                 'document_type' => $request->document_type ?? 'General',
                 'version' => $request->version ?? '1.0',
             ]);

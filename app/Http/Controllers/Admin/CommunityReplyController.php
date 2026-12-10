@@ -3,9 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use App\Models\CommunityReply;
+use App\Support\Community\CommunityNotify;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
+/**
+ * Community > Answers (Ask Enrollzy). Answers from the website arrive as Pending; approving one shows it on the
+ * website and emails the asker and the person who answered (when they have an email address).
+ */
 class CommunityReplyController extends Controller
 {
     public function index(Request $request)
@@ -15,14 +21,17 @@ class CommunityReplyController extends Controller
         if ($request->filled('search')) {
             $query->where('content', 'like', '%' . $request->search . '%');
         }
-
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
-        $replies = $query->paginate(15);
+        $replies = $query->paginate(15)->withQueryString();
+        $reports = DB::table('community_reports')->where('reportable_type', 'reply')->where('status', 'open')
+            ->whereIn('reportable_id', $replies->getCollection()->pluck('id'))
+            ->selectRaw('reportable_id, COUNT(*) n')->groupBy('reportable_id')->pluck('n', 'reportable_id');
+        $counts = CommunityReply::selectRaw('status, COUNT(*) n')->groupBy('status')->pluck('n', 'status');
 
-        return view('admin.community.replies.index', compact('replies'));
+        return view('admin.community.replies.index', compact('replies', 'reports', 'counts'));
     }
 
     public function edit(CommunityReply $community_reply)
@@ -34,15 +43,26 @@ class CommunityReplyController extends Controller
 
     public function update(Request $request, CommunityReply $community_reply)
     {
-        $request->validate([
+        $data = $request->validate([
             'content' => 'required|string',
             'status' => 'required|in:pending,approved,rejected',
             'is_active' => 'required|boolean',
         ]);
-
-        $community_reply->update($request->all());
+        $wasApproved = $community_reply->status === 'approved';
+        $community_reply->update($data);
+        if (!$wasApproved && $community_reply->status === 'approved') CommunityNotify::answerApproved($community_reply);
 
         return redirect()->route('admin.community-replies.index')->with('success', 'Reply updated successfully.');
+    }
+
+    /** Approve or reject straight from the list. */
+    public function moderate(Request $request, CommunityReply $reply)
+    {
+        $request->validate(['status' => 'required|in:approved,rejected']);
+        $wasApproved = $reply->status === 'approved';
+        $reply->update(['status' => $request->status]);
+        if (!$wasApproved && $reply->status === 'approved') CommunityNotify::answerApproved($reply);
+        return back()->with('success', $reply->status === 'approved' ? 'Answer approved: it is now on Ask Enrollzy.' : 'Answer rejected.');
     }
 
     public function toggleActive(CommunityReply $reply)

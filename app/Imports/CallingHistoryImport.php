@@ -22,6 +22,11 @@ class CallingHistoryImport implements ToCollection, WithHeadingRow, SkipsEmptyRo
 
     public function collection(Collection $rows)
     {
+        // 28 Nov 2026: one phone format (10 digits, App\Support\Phone), so "+91 98..." in a sheet finds the same student
+        $rows = $rows->map(function ($row) {
+            if (isset($row['phone_number'])) $row['phone_number'] = \App\Support\Phone::clean($row['phone_number']);
+            return $row;
+        });
         $phones = $rows->pluck('phone_number')->filter()->unique();
         
         if ($phones->isEmpty()) {
@@ -30,6 +35,10 @@ class CallingHistoryImport implements ToCollection, WithHeadingRow, SkipsEmptyRo
 
         // Fetch all existing customers in this chunk by phone
         $existingCustomers = Customer::whereIn('phone', $phones)->get()->keyBy('phone');
+        // 28 Nov 2026: the number may sit in `mobile` only (website accounts)
+        foreach (Customer::whereIn('mobile', $phones)->get() as $c) {
+            if (!$existingCustomers->has($c->mobile)) $existingCustomers->put($c->mobile, $c);
+        }
         
         $newCustomersToInsert = [];
         $callingHistoriesToInsert = [];
@@ -69,6 +78,7 @@ class CallingHistoryImport implements ToCollection, WithHeadingRow, SkipsEmptyRo
                     $newCustomer = Customer::create([
                         'name'            => $row['student_name'] ?? 'Unknown',
                         'phone'           => $phone,
+                        'mobile'          => $phone,
                         'category_id'     => $row['category_id'] ?? null,
                         'organization_id' => $this->organization_id,
                         'role'            => 'user',

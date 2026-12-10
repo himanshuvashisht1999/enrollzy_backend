@@ -847,18 +847,27 @@
                         value="{{ request('filter_name') }}">
                 </div>
 
-                <!-- Date Range Group -->
+                <!-- Date Range Group (2 Dec 2026: quick picks under the dates) -->
+                <div class="d-flex flex-column">
                 <div class="filter-date-badge">
                     <i class="far fa-calendar-alt text-muted small"></i>
                     <input type="date" name="start_date" id="start_date" class="filter-date-input" value="{{ $startDate }}" required title="Start Date">
                     <span class="text-muted small px-0.5">→</span>
                     <input type="date" name="end_date" id="end_date" class="filter-date-input" value="{{ $endDate }}" required title="End Date">
                 </div>
+                @include('admin.partials._date_quick', ['from' => 'start_date', 'to' => 'end_date'])
+                </div>
 
                 <!-- Only the leads marked important (call form) -->
                 <label class="filter-date-badge mb-0" style="cursor:pointer;{{ request('important') ? 'background:#fff7e0;border-color:#f5d27a;' : '' }}" title="Show only leads marked important">
                     <input type="checkbox" name="important" value="1" class="form-check-input m-0" {{ request('important') ? 'checked' : '' }} onchange="this.form.submit()">
                     <i class="fas fa-star" style="color:#f5a524"></i><span class="small fw-semibold">Important only</span>
+                </label>
+
+                <!-- 2 Dec 2026: only the students saved as a reference (every one not called yet, any date) -->
+                <label class="filter-date-badge mb-0" style="cursor:pointer;{{ request('referred') ? 'background:#e8f6ee;border-color:#8fd3a8;' : '' }}" title="Show only students given as a reference">
+                    <input type="checkbox" name="referred" value="1" class="form-check-input m-0" {{ request('referred') ? 'checked' : '' }} onchange="this.form.submit()">
+                    <i class="fas fa-user-friends" style="color:#1f9d55"></i><span class="small fw-semibold">Referred only</span>
                 </label>
 
                 <!-- Action Buttons -->
@@ -1252,6 +1261,15 @@
                                                 <input type="text" class="form-control cockpit-input cockpit-input-with-icon" name="email" id="user_email" placeholder="student@example.com">
                                             </div>
                                         </div>
+                                        {{-- 30 Nov 2026: City and D.o.b (optional; used by Punch lead) --}}
+                                        <div class="col-md-6">
+                                            <label class="cockpit-label">City <span class="text-muted fw-normal">(optional)</span></label>
+                                            <input type="text" class="form-control cockpit-input" name="city" id="user_city" maxlength="100" placeholder="City">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="cockpit-label">D.o.b <span class="text-muted fw-normal">(optional)</span></label>
+                                            <input type="date" class="form-control cockpit-input" name="dob" id="user_dob">
+                                        </div>
                                     </div>
                                 </div>
 
@@ -1529,6 +1547,29 @@
                             </div>
 
                             @include('admin.calling._lead_flags')
+                            @if(\App\Support\Calling\LeadReferences::ready())
+                                {{-- 30 Nov 2026: references the student gives (saved on their own, apart from the call status; fields have no name so the call form does not send them) --}}
+                                <div id="ref-panel" class="mx-4 mb-3 p-3 rounded-3 border" style="display:none;background:#f0fdf4;border-color:#bbf7d0!important">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <div class="fw-bold text-success"><i class="fas fa-user-friends me-1"></i>Reference from this student</div>
+                                        <button type="button" class="btn-close" id="ref-close" aria-label="Close"></button>
+                                    </div>
+                                    <div class="row g-2">
+                                        <div class="col-md-6"><label class="form-label small mb-1">Name <span class="text-danger">*</span></label><input data-ref="name" class="form-control form-control-sm" maxlength="255"></div>
+                                        <div class="col-md-6"><label class="form-label small mb-1">Number <span class="text-danger">*</span></label><input data-ref="phone" class="form-control form-control-sm" inputmode="numeric" maxlength="15" placeholder="10-digit mobile"></div>
+                                        <div class="col-md-4"><label class="form-label small mb-1">D.o.b</label><input data-ref="dob" type="date" class="form-control form-control-sm" max="{{ now()->format('Y-m-d') }}"></div>
+                                        <div class="col-md-4"><label class="form-label small mb-1">Email</label><input data-ref="email" type="email" class="form-control form-control-sm" maxlength="255"></div>
+                                        <div class="col-md-4"><label class="form-label small mb-1">Place</label><input data-ref="place" class="form-control form-control-sm" maxlength="255"></div>
+                                        <div class="col-md-6"><label class="form-label small mb-1">Graduation course</label><input data-ref="grad_course" class="form-control form-control-sm" maxlength="255" placeholder="e.g. B.Com"></div>
+                                        <div class="col-md-6"><label class="form-label small mb-1">Graduation college</label><input data-ref="grad_college" class="form-control form-control-sm" maxlength="255"></div>
+                                        <div class="col-md-12"><label class="form-label small mb-1">Course interested in</label><input data-ref="course_interest" class="form-control form-control-sm" maxlength="255" placeholder="e.g. Online MBA"></div>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mt-2">
+                                        <span class="small text-muted">Becomes a new lead in your list. Commission is paid if they take admission.</span>
+                                        <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-bold" id="ref-save"><i class="fas fa-check me-1"></i>Save reference</button>
+                                    </div>
+                                </div>
+                            @endif
                             <!-- DOCKED STICKY FOOTER -->
                             <div class="cockpit-sticky-footer px-4 py-3 bg-white border-top d-flex justify-content-between align-items-center">
                                 <div class="text-muted small d-flex align-items-center gap-1.5">
@@ -1540,6 +1581,18 @@
                                     <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold shadow-sm" id="save-log-btn">
                                         <i class="fas fa-check-circle me-1.5"></i> Save & Update
                                     </button>
+                                    @if(\App\Support\Calling\LeadPunch::ready())
+                                        {{-- 30 Nov 2026: saves the call and sends the lead to the punch person (LeadPunch) --}}
+                                        <input type="hidden" name="punch_lead" id="punch_lead" value="0">
+                                        <input type="hidden" name="punch_at" id="punch_at" value="">
+                                        <button type="button" class="btn rounded-pill px-4 fw-bold shadow-sm text-white" id="punch-lead-btn" style="background:#7c3aed"
+                                            title="Save and ask {{ optional(\App\Support\Calling\LeadPunch::punchTo())->name ?? 'the team' }} to punch this lead">
+                                            <i class="fas fa-paper-plane me-1.5"></i> Punch lead
+                                        </button>
+                                    @endif
+                                    @if(\App\Support\Calling\LeadReferences::ready())
+                                        <button type="button" class="btn btn-outline-success rounded-pill px-3 fw-bold" id="ref-open" title="Save a reference this student gives"><i class="fas fa-user-friends me-1"></i> Add reference</button>
+                                    @endif
                                 </div>
                             </div>
                         </form>
@@ -1567,6 +1620,10 @@
         </div>
     </div>
 </div>
+{{-- 29 Nov 2026: Ring on my phone (Enrollzy Calling App) --}}
+@include('admin.calling_app._ring')
+{{-- 3 Dec 2026 (owner): "View details" on Team leads: latest status + full calling history in a popup --}}
+@include('admin.calling._lead_history_modal')
 @endsection
 
 @push('js')
@@ -1756,6 +1813,9 @@
             // Reset form fields and select2 dropdowns
             $('#callForm')[0].reset();
             $('#user_email').val('');
+            $('#user_city').val('');
+            $('#user_dob').val('');
+            $('#punch_lead').val('0'); $('#punch_at').val('');
             $('#university_input').val(null).trigger('change');
             $('#course_input').val(null).trigger('change');
             $('#current_course').val(null).trigger('change');
@@ -1769,7 +1829,7 @@
             $('#more-details-container').show();
             $('#current-academic-details-container').show();
 
-            $('#customer_id').val(id);
+            $('#customer_id').val(id); $('#ref-panel').hide().find('[data-ref]').val(''); // 30 Nov 2026: reference panel starts closed for each student
             $('#user_name').val(name);
             $('#user_phone').val(phone);
             $('#category_val').val(cat);
@@ -1796,6 +1856,8 @@
                     // Auto-fill Current Academic Details
                     if (res.customer) {
                         $('#user_email').val(res.customer.email || '');
+                        $('#user_city').val(res.customer.city || '');
+                        $('#user_dob').val(res.customer.dob || '');
                         setSelect2Value('current_course', res.customer.current_course);
                         setSelect2Value('current_session', res.customer.current_session);
                         setSelect2Value('current_university', res.customer.current_university);
@@ -1863,6 +1925,7 @@
                 contentType: false,
                 success: function(res) {
                     btn.prop('disabled', false).html(origHtml);
+                    $('#punch_lead').val('0'); $('#punch_at').val('');
                     if(res.status == 1) {
                         $('#callModal').modal('hide');
                         $('#callForm')[0].reset();
@@ -1888,8 +1951,51 @@
                 },
                 error: function(err) {
                     btn.prop('disabled', false).html(origHtml);
+                    $('#punch_lead').val('0'); $('#punch_at').val('');
                     Swal.fire('Error', 'Something went wrong while saving.', 'error');
                 }
+            });
+        });
+
+        // 30 Nov 2026: Punch lead = save the call + ask the punch person (LeadPunch) to punch it at the university
+        $('#punch-lead-btn').on('click', function () {
+            var uniVal = $('#university_input').val();
+            var uniName = uniVal && uniVal !== 'Not decided yet' ? $.trim($('#university_input option:selected').text()) : '';
+            var go = function (name) {
+                $('#punch_at').val(name);
+                $('#punch_lead').val('1');
+                var f = document.getElementById('callForm');
+                if (f.reportValidity && !f.reportValidity()) { $('#punch_lead').val('0'); return; }
+                $(f).trigger('submit');
+            };
+            Swal.fire({
+                title: 'Punch this lead at', input: 'text', inputValue: uniName, inputPlaceholder: 'University, e.g. LPU',
+                text: 'The status is saved and the lead goes to the punch person with name, number, D.o.b, email, city, course and your remarks.',
+                showCancelButton: true, confirmButtonText: 'Save & punch', confirmButtonColor: '#7c3aed',
+                inputValidator: function (v) { return $.trim(v) ? null : 'Enter the university'; }
+            }).then(function (r) { if (r.isConfirmed) go($.trim(r.value)); });
+        });
+
+        // 30 Nov 2026: Add reference (LeadReferences) - saved by itself, the call form stays as it is
+        $('#ref-open').on('click', function () {
+            $('#ref-panel').slideDown(150, function () { $('#ref-panel [data-ref=name]').trigger('focus'); this.scrollIntoView({behavior: 'smooth', block: 'center'}); });
+        });
+        $('#ref-close').on('click', function () { $('#ref-panel').slideUp(150); });
+        $('#ref-save').on('click', function () {
+            var btn = $(this), id = $('#customer_id').val(), data = {};
+            $('#ref-panel [data-ref]').each(function () { data[$(this).data('ref')] = $.trim($(this).val()); });
+            if (!data.name) { window.toastr ? toastr.warning('Enter the name') : alert('Enter the name'); return; }
+            if (data.phone.replace(/\D/g, '').length < 10) { window.toastr ? toastr.warning('Enter the 10-digit number') : alert('Enter the number'); return; }
+            btn.prop('disabled', true);
+            $.ajax({
+                url: @json(url('admin/calling-app/references')) + '/' + id, method: 'POST', data: data, headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || $('#callForm [name=_token]').val(), 'Accept': 'application/json'},
+                success: function (d) {
+                    $('#ref-panel [data-ref]').val('');
+                    $('#ref-panel').slideUp(150);
+                    if (window.toastr) toastr.success(d.message, '', {timeOut: 6000}); else alert(d.message);
+                },
+                error: function (x) { var m = (x.responseJSON && x.responseJSON.message) || 'Could not save the reference.'; if (window.toastr) toastr.error(m); else alert(m); },
+                complete: function () { btn.prop('disabled', false); }
             });
         });
 
@@ -1956,7 +2062,7 @@
                 $('#call_date').prop('required', true);
             } else {
                 $('#date-field').hide();
-                $('#call_date').prop('required', false);
+                $('#call_date').prop('required', false).val(''); // 4 Dec 2026: no hidden date for a status without one
             }
 
             if(commentRequire === 'yes') {

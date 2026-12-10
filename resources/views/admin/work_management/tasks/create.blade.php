@@ -161,6 +161,10 @@
                                 <input type="date" name="due_date" class="form-control rounded-3" value="{{ old('due_date') }}">
                             </div>
 
+                            @unless(isset($parentTask) && $parentTask)
+                                @include('admin.work_management.tasks._repeat', ['rule' => null])
+                            @endunless
+
                             <div class="col-12 mt-3">
                                 <label class="form-label fw-semibold">Description & Acceptance Criteria</label>
                                 <textarea name="description" class="form-control rounded-3" rows="4" placeholder="Detailed scope, technical requirements or acceptance criteria...">{{ old('description') }}</textarea>
@@ -200,6 +204,8 @@
 
 @push('js')
 <script>
+    // escape text before it goes into HTML (names and titles come from other people)
+    function wmEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
     const staffList = @json($staff);
     const teamsList = @json($teams);
     const externalContactsList = @json($externalContacts);
@@ -218,7 +224,7 @@
                 if (res.milestones && res.milestones.length > 0) {
                     res.milestones.forEach(function(m) {
                         var isSelected = (currentVal && currentVal == m.id) ? ' selected' : '';
-                        $milestone.append('<option value="' + m.id + '"' + isSelected + '>' + m.title + '</option>');
+                        $milestone.append('<option value="' + m.id + '"' + isSelected + '>' + wmEsc(m.title) + '</option>');
                     });
                 }
                 $milestone.trigger('change');
@@ -250,22 +256,22 @@
             if (type === 'internal_user') {
                 $select.append('<option value="">-- Select Staff Member --</option>');
                 staffList.forEach(function(u) {
-                    $select.append('<option value="' + u.id + '">' + u.name + ' (' + (u.email || '') + ')</option>');
+                    $select.append('<option value="' + u.id + '">' + wmEsc(u.name) + ' (' + wmEsc(u.email || '') + ')</option>');
                 });
             } else if (type === 'internal_team') {
                 $select.append('<option value="">-- Select Internal Team --</option>');
                 teamsList.forEach(function(t) {
-                    $select.append('<option value="' + t.id + '">' + t.name + '</option>');
+                    $select.append('<option value="' + t.id + '">' + wmEsc(t.name) + '</option>');
                 });
             } else if (type === 'external_contact') {
                 $select.append('<option value="">-- Select Partner Contact --</option>');
                 externalContactsList.forEach(function(c) {
-                    $select.append('<option value="' + c.id + '">' + c.name + ' (' + (c.designation || 'Partner') + ')</option>');
+                    $select.append('<option value="' + c.id + '">' + wmEsc(c.name) + ' (' + wmEsc(c.designation || 'Partner') + ')</option>');
                 });
             } else if (type === 'external_team') {
                 $select.append('<option value="">-- Select External Team --</option>');
                 externalTeamsList.forEach(function(et) {
-                    $select.append('<option value="' + et.id + '">' + et.name + '</option>');
+                    $select.append('<option value="' + et.id + '">' + wmEsc(et.name) + '</option>');
                 });
             }
         });
@@ -283,7 +289,7 @@
                         reader.onload = function(e) {
                             var imgCard = $('<div class="card p-1 shadow-none border text-center" style="width: 100px;">' +
                                 '<img src="' + e.target.result + '" class="rounded" style="height: 60px; object-fit: cover; width: 100%;">' +
-                                '<small class="text-truncate d-block mt-1" style="font-size: 10px;" title="' + file.name + '">' + file.name + '</small>' +
+                                '<small class="text-truncate d-block mt-1" style="font-size: 10px;" title="' + wmEsc(file.name) + '">' + wmEsc(file.name) + '</small>' +
                                 '<span class="badge bg-light text-secondary" style="font-size: 9px;">' + sizeKB + '</span>' +
                             '</div>');
                             $preview.append(imgCard);
@@ -292,7 +298,7 @@
                     } else {
                         var docCard = $('<div class="card p-2 shadow-none border text-center d-flex flex-column align-items-center justify-content-center" style="width: 100px; min-height: 85px;">' +
                             '<i class="fas fa-file-alt fa-2x text-primary mb-1"></i>' +
-                            '<small class="text-truncate d-block" style="font-size: 10px; max-width: 90px;" title="' + file.name + '">' + file.name + '</small>' +
+                            '<small class="text-truncate d-block" style="font-size: 10px; max-width: 90px;" title="' + wmEsc(file.name) + '">' + wmEsc(file.name) + '</small>' +
                             '<span class="badge bg-light text-secondary" style="font-size: 9px;">' + sizeKB + '</span>' +
                         '</div>');
                         $preview.append(docCard);

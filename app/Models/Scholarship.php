@@ -17,7 +17,7 @@ class Scholarship extends Model
         'featured_image', 'banner_image', 'banner_title', 'banner_subtitle',
         'card_icon', 'card_background_color', 'card_text_color',
         'scholarship_type', 'category', 'max_amount', 'amount_prefix', 'amount_suffix',
-        'provider_name', 'provider_logo', 'provider_url',
+        'provider_name', 'provider_logo', 'provider_url', 'institute_list_url', 'institute_list_note', 'organisation_id',
         'application_mode', 'status', 'featured', 'featured_on_homepage',
         'sort_order', 'cta_text', 'cta_url', 'created_by', 'updated_by'
     ];
@@ -58,6 +58,12 @@ class Scholarship extends Model
     public function courses()
     {
         return $this->belongsToMany(Course::class, 'scholarship_courses');
+    }
+
+    /** The university or college that runs this scholarship itself (in-house scholarship); null for outside schemes. */
+    public function organisation()
+    {
+        return $this->belongsTo(Organisation::class, 'organisation_id');
     }
 
     public function universities()

@@ -25,6 +25,8 @@ class CourseFields
         'duration' => self::HIGHER, 'delivery_mode' => self::HIGHER, 'mode' => self::NOT_COACHING_INSTITUTE, 'average_course_fee_range' => self::NOT_COACHING_INSTITUTE,
         'career_prospects' => self::HIGHER, 'provisional_admission' => [1, 2], 'placement_details' => [1, 2, 9], 'rating' => [1, 2, 9], 'roi' => [1, 2, 9],
         'industrial_collaboration' => [1, 2], 'internship_ranking' => [1, 2],
+        'program_url' => [9],
+        'fee_after_scholarship' => [1, 2, 9],
         'transport_fee' => [4], 'hostel_fee' => [4],
         'school_type' => [4], 'education_board' => [4], 'board_affiliation_number' => [4], 'medium_of_instruction' => [4], 'grade_range' => [4],
         'student_strength' => [4], 'total_teachers' => [4], 'student_teacher_ratio' => [4], 'average_class_size' => [4],
@@ -55,6 +57,7 @@ class CourseFields
     /** How each extra input is drawn. kind: text | number | select | multiselect | switch | textarea | master. */
     public const DEFS = [
         'academic_unit_name' => ['text', 'col' => 6, 'hint' => 'Shown instead of the master course name when filled'],
+        'program_url' => ['text', 'col' => 6, 'ph' => 'https://... the course page on the platform', 'hint' => 'The official course page; the Enrollzy course page links to it'],
         'program_level_id' => ['master', 'model' => \App\Models\ProgramLevel::class, 'col' => 4],
         'stream_offered_id' => ['master', 'model' => \App\Models\StreamOffered::class, 'col' => 4],
         'discipline_id' => ['master', 'model' => \App\Models\Discipline::class, 'col' => 4],
@@ -63,6 +66,7 @@ class CourseFields
         'placement_details' => ['textarea'],
         'delivery_mode' => ['select', 'options' => ['Classroom', 'Online', 'Hybrid']],
         'fees' => ['text', 'ph' => 'e.g. 1,50,000 per year'],
+        'fee_after_scholarship' => ['number', 'step' => '1', 'ph' => 'e.g. 115000', 'hint' => 'Total programme fee after the scholarship every student gets (keep Total Fees = the regular fee). The website shows both.'],
         'annual_fee_range' => ['text', 'ph' => 'e.g. ₹1.5L - ₹2.5L'],
         'admission_fee' => ['text'],
         'fee_payment_frequency' => ['multiselect', 'options' => ['Annual', 'Semester', 'Half-Yearly', 'Quarterly', 'Monthly', 'One-time']],
@@ -97,7 +101,7 @@ class CourseFields
         'total_selections_all_time', 'selections_last_year', 'highest_rank_achieved', 'access_validity_months', 'total_tests', 'full_syllabus_tests_count', 'sectional_tests_count',
         'emi_amount', 'emi_tenure_months', 'fee_min', 'fee_max'];
     /** Columns whose blank value is saved as NULL (ids and the like). */
-    public const NULLABLE_BLANK = ['program_level_id', 'stream_offered_id', 'discipline_id', 'average_selection_rate', 'early_bird_discount_percent', 'scholarship_discount_max_percent', 'product_type', 'demo_video_url'];
+    public const NULLABLE_BLANK = ['program_level_id', 'stream_offered_id', 'discipline_id', 'average_selection_rate', 'early_bird_discount_percent', 'scholarship_discount_max_percent', 'product_type', 'demo_video_url', 'program_url', 'fee_after_scholarship'];
     /** Percent columns (DECIMAL 5,2). */
     public const PERCENT_COLUMNS = ['average_selection_rate', 'early_bird_discount_percent', 'scholarship_discount_max_percent'];
 

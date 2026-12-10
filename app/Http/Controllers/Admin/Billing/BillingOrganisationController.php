@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BillingProfile;
 use App\Models\Campus;
 use App\Models\Organisation;
+use App\Models\OrganisationType;
 use Illuminate\Http\Request;
 
 /**
@@ -19,9 +20,14 @@ class BillingOrganisationController extends Controller
     {
         $search = trim((string) $request->input('search'));
         $setup = $request->input('setup'); // '', 'done', 'missing'
+        $type = (int) $request->input('type'); // organisation_types.id, 0 = any
+        $types = OrganisationType::where('status', true)->orderBy('sort_order')->orderBy('title')->get(['id', 'title']);
+        // 29 Nov 2026 (owner): nothing is listed until a search or a filter is chosen
+        $searched = $search !== '' || $type > 0 || in_array($setup, ['done', 'missing'], true);
 
-        // every organisation with its active campuses and saved rows (a few hundred: worked out here, then paged)
-        $orgs = Organisation::query()->orderBy('name')->get(['id', 'name']);
+        // every organisation with its active campuses and saved rows (worked out here, then paged)
+        $orgs = Organisation::query()->when($type > 0, fn ($q) => $q->where('organisation_type_id', $type))
+            ->orderBy('name')->get(['id', 'name', 'organisation_type_id']);
         $campuses = Campus::where('status', true)->get(['id', 'organisation_id'])->groupBy('organisation_id');
         $rows = BillingProfile::all()->groupBy('organisation_id');
 
@@ -44,12 +50,15 @@ class BillingOrganisationController extends Controller
         $counts = ['all' => $list->count(), 'done' => $list->where('done', true)->count()];
         if ($setup === 'done') $list = $list->where('done', true);
         if ($setup === 'missing') $list = $list->where('done', false);
+        if (!$searched) $list = collect();
 
         $page = max(1, (int) $request->input('page', 1));
         $organisations = new \Illuminate\Pagination\LengthAwarePaginator($list->slice(($page - 1) * 25, 25)->values(), $list->count(), 25, $page,
             ['path' => $request->url(), 'query' => $request->query()]);
 
-        return view('admin.billing.organisations.index', compact('organisations', 'search', 'setup', 'counts'));
+        $typeNames = $types->pluck('title', 'id');
+
+        return view('admin.billing.organisations.index', compact('organisations', 'search', 'setup', 'counts', 'type', 'types', 'typeNames', 'searched'));
     }
 
     /** the details of the organisation itself, or (?campus=ID) of one of its campuses */

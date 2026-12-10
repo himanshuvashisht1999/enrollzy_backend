@@ -247,6 +247,16 @@
                             <input type="text" name="provider_name" class="form-control" placeholder="e.g. Uniband8 Foundation">
                         </div>
                         <div class="col-md-4">
+                            <label class="form-label fw-bold">Offered by (institute's own scholarship)</label>
+                            <select name="organisation_id" class="form-select">
+                                <option value="">— Not an institute's own scholarship —</option>
+                                @foreach($organisations->whereIn('organisation_type_id', [1, 2]) as $org)
+                                    <option value="{{ $org->id }}" {{ (string) old('organisation_id') === (string) $org->id ? 'selected' : '' }}>{{ $org->name }}</option>
+                                @endforeach
+                            </select>
+                            <small class="text-muted">Pick the university or college when it runs this scholarship itself; it then shows on that institute's Scholarships tab.</small>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label fw-bold">Provider Logo</label>
                             <input type="file" name="provider_logo" class="form-control" accept="image/*">
                         </div>
@@ -491,6 +501,17 @@
 
                 <!-- ─── Tab 11: Universities ──────────────────────────────── -->
                 <div class="tab-pane fade" id="universities" role="tabpanel">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Official list of institutes (link)</label>
+                            <input type="url" name="institute_list_url" class="form-control" value="{{ old('institute_list_url') }}" placeholder="https://… the scheme's own list of approved / notified institutes">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">About the list (shown on the website)</label>
+                            <input type="text" name="institute_list_note" class="form-control" maxlength="255" value="{{ old('institute_list_note') }}" placeholder="e.g. Institutions notified by the Ministry for 2025-26">
+                        </div>
+                    </div>
+                    <small class="text-muted d-block mb-3">When institutes are selected below, the website shows only these as the scheme's own list, with the link above.</small>
                     <label class="form-label fw-bold">Applicable Universities / Institutes</label>
                     <select name="universities[]" class="form-select" multiple style="height:300px;">
                         @foreach($organisations as $org)

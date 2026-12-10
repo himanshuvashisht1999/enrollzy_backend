@@ -9,6 +9,7 @@ use App\Models\HrDepartment;
 use App\Models\Admin;
 use App\Models\TaskActivityLog;
 use App\Services\WorkManagement\WorkHierarchyService;
+use App\Support\WorkManagement\WorkAccess;
 use Illuminate\Http\Request;
 use Yajra\DataTables\DataTables;
 use Illuminate\Support\Facades\Validator;
@@ -35,20 +36,20 @@ class TeamController extends Controller
             return DataTables::of($query)
                 ->addIndexColumn()
                 ->addColumn('name_code', function ($row) {
-                    $code = $row->code ? '<span class="badge bg-light text-primary border me-1">' . $row->code . '</span>' : '';
+                    $code = $row->code ? '<span class="badge bg-light text-primary border me-1">' . e($row->code) . '</span>' : '';
                     return '<div class="d-flex flex-column">' .
-                           '<a href="' . route('admin.work_management.teams.show', encrypt($row->id)) . '" class="fw-bold text-dark text-decoration-none">' . $code . $row->name . '</a>' .
-                           '<small class="text-muted">' . ($row->description ? \Illuminate\Support\Str::limit($row->description, 35) : 'No description') . '</small>' .
+                           '<a href="' . route('admin.work_management.teams.show', encrypt($row->id)) . '" class="fw-bold text-dark text-decoration-none">' . $code . e($row->name) . '</a>' .
+                           '<small class="text-muted">' . ($row->description ? e(\Illuminate\Support\Str::limit($row->description, 35)) : 'No description') . '</small>' .
                            '</div>';
                 })
                 ->addColumn('parent_team', function ($row) {
-                    return $row->parent ? '<span class="badge bg-soft-info text-info"><i class="fas fa-sitemap me-1"></i>' . $row->parent->name . '</span>' : '<span class="text-muted small">Top Level (Parent)</span>';
+                    return $row->parent ? '<span class="badge bg-soft-info text-info"><i class="fas fa-sitemap me-1"></i>' . e($row->parent->name) . '</span>' : '<span class="text-muted small">Top Level (Parent)</span>';
                 })
                 ->addColumn('department', function ($row) {
-                    return $row->department->name ?? '<span class="text-muted small">Cross-Departmental</span>';
+                    return isset($row->department->name) ? e($row->department->name) : '<span class="text-muted small">Cross-Departmental</span>';
                 })
                 ->addColumn('leader', function ($row) {
-                    return $row->leader ? '<span class="badge bg-light text-dark border"><i class="fas fa-user-tie text-primary me-1"></i>' . $row->leader->name . '</span>' : '<span class="text-muted small">No Leader</span>';
+                    return $row->leader ? '<span class="badge bg-light text-dark border"><i class="fas fa-user-tie text-primary me-1"></i>' . e($row->leader->name) . '</span>' : '<span class="text-muted small">No Leader</span>';
                 })
                 ->addColumn('members_count', function ($row) {
                     return '<span class="badge bg-primary rounded-pill px-3">' . $row->members->count() . ' members</span>';
@@ -69,6 +70,7 @@ class TeamController extends Controller
                     return $btn;
                 })
                 ->rawColumns(['name_code', 'parent_team', 'department', 'leader', 'members_count', 'status', 'action'])
+                ->only(['DT_RowIndex', 'id', 'name_code', 'parent_team', 'department', 'leader', 'members_count', 'status', 'action'])
                 ->make(true);
         }
 
@@ -82,7 +84,7 @@ class TeamController extends Controller
     {
         $departments = HrDepartment::all();
         $parentTeams = Team::where('status', 'active')->get();
-        $staff = Admin::where('status', 'active')->get();
+        $staff = Admin::where('status', 'active')->get(WorkAccess::STAFF_COLUMNS);
 
         return view('admin.work_management.teams.create', compact('departments', 'parentTeams', 'staff'));
     }
@@ -99,12 +101,11 @@ class TeamController extends Controller
         }
 
         try {
-            $data = $request->except(['_token', 'member_ids', 'member_roles']);
+            $data = $request->only(WorkAccess::TEAM_FIELDS);
             $data['organization_id'] = auth()->user()->organization_id ?? null;
 
             if (empty($data['code'])) {
-                $count = Team::count() + 1;
-                $data['code'] = 'TM-' . str_pad($count, 3, '0', STR_PAD_LEFT);
+                $data['code'] = WorkAccess::nextCode(Team::class, 'code', 'TM-', 3);
             }
 
             $team = Team::create($data);
@@ -150,33 +151,32 @@ class TeamController extends Controller
 
     public function show($id)
     {
-        $id = decrypt($id);
+        $id = WorkAccess::team($id)->id;
         $team = Team::with([
             'department', 'parent', 'children.leader', 'children.members', 'leader',
             'members.department', 'projects', 'milestones',
             'tasks.activePrimaryAssignee.user', 'tasks.project'
         ])->findOrFail($id);
 
-        $allStaff = Admin::where('status', 'active')->get();
+        $allStaff = Admin::where('status', 'active')->get(WorkAccess::STAFF_COLUMNS);
 
         return view('admin.work_management.teams.show', compact('team', 'allStaff'));
     }
 
     public function edit($id)
     {
-        $id = decrypt($id);
+        $id = WorkAccess::team($id)->id;
         $team = Team::with('members')->findOrFail($id);
         $departments = HrDepartment::all();
         $parentTeams = Team::where('id', '!=', $team->id)->where('status', 'active')->get();
-        $staff = Admin::where('status', 'active')->get();
+        $staff = Admin::where('status', 'active')->get(WorkAccess::STAFF_COLUMNS);
 
         return view('admin.work_management.teams.edit', compact('team', 'departments', 'parentTeams', 'staff'));
     }
 
     public function update(Request $request, $id)
     {
-        $id = decrypt($id);
-        $team = Team::findOrFail($id);
+        $team = WorkAccess::team($id);
 
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
@@ -188,7 +188,7 @@ class TeamController extends Controller
         }
 
         try {
-            $data = $request->except(['_token', '_method', 'member_ids']);
+            $data = $request->only(WorkAccess::TEAM_FIELDS);
             $team->update($data);
 
             if (!empty($team->team_leader_id)) {
@@ -225,17 +225,24 @@ class TeamController extends Controller
 
     public function destroy($id)
     {
-        $id = decrypt($id);
-        $team = Team::findOrFail($id);
+        $team = WorkAccess::team($id);
+        // a team that still has work or sub-teams can't be deleted (they used to point at a team that no longer exists)
+        $open = \App\Models\Tasks::where('team_id', $team->id)->whereNotIn('status', ['completed', 'verified', 'closed'])->count();
+        $projects = \App\Models\Project::where('team_id', $team->id)->count();
+        $children = Team::where('parent_id', $team->id)->count();
+        if ($open || $projects || $children) {
+            return redirect()->back()->with('error', "This team still has {$open} open task(s), {$projects} project(s) and {$children} sub-team(s). Move them to another team first, or set the team to Inactive.");
+        }
+        TeamMember::where('team_id', $team->id)->delete();
         $team->delete();
+        TaskActivityLog::log('deleted', "Internal Team '{$team->name}' deleted by " . auth()->user()->name);
         return redirect()->route('admin.work_management.teams.index')->with('success', 'Team deleted successfully');
     }
 
     // Dynamic Member management
     public function addMember(Request $request, $teamId)
     {
-        $teamId = decrypt($teamId);
-        $team = Team::findOrFail($teamId);
+        $team = WorkAccess::team($teamId);
 
         $request->validate([
             'user_id' => 'required',
@@ -256,20 +263,21 @@ class TeamController extends Controller
 
     public function removeMember(Request $request, $teamId)
     {
-        $teamId = decrypt($teamId);
+        $teamId = WorkAccess::team($teamId)->id;
         TeamMember::where('team_id', $teamId)->where('user_id', $request->user_id)->delete();
         return redirect()->back()->with('success', 'Member removed from team');
     }
 
     public function getMembersByTeam(Request $request)
     {
-        $teamId = $request->team_id;
-        $team = Team::with('members')->findOrFail($teamId);
+        $team = WorkAccess::team($request->team_id);
+        $cols = array_map(fn ($c) => 'admin.' . $c, ['id', 'name', 'email', 'role', 'profile_image']);
 
+        // names only: full staff rows carry salary, address, date of birth
         return response()->json([
             'status' => 1,
-            'members' => $team->members,
-            'leader' => $team->leader,
+            'members' => $team->members()->get($cols),
+            'leader' => $team->leader()->first(['id', 'name', 'email', 'role', 'profile_image']),
         ]);
     }
 }

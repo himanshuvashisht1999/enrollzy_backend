@@ -140,7 +140,7 @@
         </div>
 
         <!-- 7. GST Summary Report -->
-        <div class="col-md-6 col-lg-6">
+        <div class="col-md-6 col-lg-4">
             <div class="card border-0 shadow-sm rounded-3 h-100 border-top border-4 border-dark">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
@@ -161,7 +161,7 @@
         </div>
 
         <!-- 8. TDS Register -->
-        <div class="col-md-6 col-lg-6">
+        <div class="col-md-6 col-lg-4">
             <div class="card border-0 shadow-sm rounded-3 h-100 border-top border-4 border-info">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
@@ -176,6 +176,75 @@
                         <a href="{{ route('admin.accounting.reports.tds_report') }}" class="btn btn-outline-info text-dark btn-sm w-100">
                             View TDS Register &rarr;
                         </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {{-- 28 Nov 2026 (Phase 4) --}}
+        <div class="col-md-6 col-lg-4">
+            <div class="card border-0 shadow-sm rounded-3 h-100 border-top border-4 border-primary">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <span class="badge bg-primary-subtle text-primary p-2 rounded-circle"><i class="fas fa-calendar-alt fa-lg"></i></span>
+                            <span class="badge bg-light text-dark border">Day-to-day</span>
+                        </div>
+                        <h5 class="fw-bold mb-2">Day Book</h5>
+                        <p class="text-muted small">Every entry in a period with all its lines, in date order. The full list of what happened.</p>
+                    </div>
+                    <div class="mt-3">
+                        <a href="{{ route('admin.accounting.reports.day_book') }}" class="btn btn-outline-primary btn-sm w-100">View Day Book &rarr;</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-4">
+            <div class="card border-0 shadow-sm rounded-3 h-100 border-top border-4 border-success">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <span class="badge bg-success-subtle text-success p-2 rounded-circle"><i class="fas fa-file-alt fa-lg"></i></span>
+                            <span class="badge bg-light text-dark border">Statement</span>
+                        </div>
+                        <h5 class="fw-bold mb-2">Party Statement</h5>
+                        <p class="text-muted small">Everything with one customer, supplier, founder, investor or employee, with a running balance.</p>
+                    </div>
+                    <div class="mt-3">
+                        <a href="{{ route('admin.accounting.reports.party_statement') }}" class="btn btn-outline-success btn-sm w-100">View Statement &rarr;</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-4">
+            <div class="card border-0 shadow-sm rounded-3 h-100 border-top border-4 border-info">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <span class="badge bg-info-subtle text-info p-2 rounded-circle"><i class="fas fa-water fa-lg"></i></span>
+                            <span class="badge bg-light text-dark border">Core Statement</span>
+                        </div>
+                        <h5 class="fw-bold mb-2">Cash Flow</h5>
+                        <p class="text-muted small">Money in and out of bank and cash accounts: running the business, investing and financing.</p>
+                    </div>
+                    <div class="mt-3">
+                        <a href="{{ route('admin.accounting.reports.cash_flow') }}" class="btn btn-outline-info btn-sm w-100">View Cash Flow &rarr;</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-lg-4">
+            <div class="card border-0 shadow-sm rounded-3 h-100 border-top border-4 border-warning">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <span class="badge bg-warning-subtle text-warning p-2 rounded-circle"><i class="fas fa-user-tie fa-lg"></i></span>
+                            <span class="badge bg-light text-dark border">Company</span>
+                        </div>
+                        <h5 class="fw-bold mb-2">Shareholders &amp; Directors</h5>
+                        <p class="text-muted small">Shareholder register, dividends split by shares held, director salary and loan repayments.</p>
+                    </div>
+                    <div class="mt-3">
+                        <a href="{{ route('admin.accounting.founder_payouts.index') }}" class="btn btn-outline-warning btn-sm w-100">Open Shareholders &amp; Directors &rarr;</a>
                     </div>
                 </div>
             </div>

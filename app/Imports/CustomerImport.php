@@ -298,6 +298,8 @@ class CustomerImport implements ToCollection, WithHeadingRow, SkipsEmptyRows, Wi
 
     protected function cleanPhoneNumber($phone)
     {
+        // 28 Nov 2026: one phone format everywhere (App\Support\Phone): the 10-digit mobile when valid
+        if ($ten = \App\Support\Phone::ten($phone)) return $ten;
         if (empty($phone)) {
             return null;
         }

@@ -473,7 +473,6 @@ class OrganisationImportService
                 $campusesInput = $data['campuses'] ?? [];
                 foreach ($campusesInput as $index => $cInput) {
                     $campusName = !empty($cInput['campus_name']) ? $cInput['campus_name'] : ($organisation->name . ' - Campus ' . ($index + 1));
-                    $campusSlug = Str::slug($campusName . '-' . Str::random(4));
 
                     $campusData = [
                         'campus_name' => $campusName,
@@ -578,7 +577,7 @@ class OrganisationImportService
                     } else {
                         $campusData['id'] = (string) Str::uuid();
                         $campusData['organisation_id'] = $organisation->id;
-                        $campusData['slug'] = $campusSlug;
+                        $campusData['slug'] = Campus::uniqueSlug($campusName, $campusData['city'] ?? null, null, $organisation->name, $organisation->short_name);   // readable, no random characters
                         Campus::create($campusData);
                     }
                 }
@@ -800,7 +799,6 @@ class OrganisationImportService
             if (!empty($campusesInput)) {
                 foreach ($campusesInput as $index => $cInput) {
                     $campusName = !empty($cInput['campus_name']) ? $cInput['campus_name'] : ($organisation->name . ' - Campus ' . ($index + 1));
-                    $campusSlug = Str::slug($campusName . '-' . Str::random(4));
 
                     $campusData = [
                         'campus_name' => $campusName,
@@ -902,7 +900,7 @@ class OrganisationImportService
                     } else {
                         $campusData['id'] = (string) Str::uuid();
                         $campusData['organisation_id'] = $organisation->id;
-                        $campusData['slug'] = $campusSlug;
+                        $campusData['slug'] = Campus::uniqueSlug($campusName, $campusData['city'] ?? null, null, $organisation->name, $organisation->short_name);   // readable, no random characters
                         $campus = Campus::create($campusData);
                         $campusMap[$campusName] = $campus;
                     }

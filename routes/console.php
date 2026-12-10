@@ -50,3 +50,15 @@ use Illuminate\Support\Facades\Schedule;
 
 // Counselling / exam alerts: needs the server cron to run `php artisan schedule:run` every minute.
 Schedule::command("cns:dispatch-alerts")->everyTenMinutes()->withoutOverlapping();
+// Brevo SMTP key keep-alive: checks daily, emails a code once every 60 days (App\Console\Commands\MailKeepAlive)
+Schedule::command("mail:keepalive")->dailyAt("10:00")->withoutOverlapping();
+// 27 Nov 2026: Official Site Watcher. Runs every hour but only reads the pages that are due (each exam / counselling has its own
+// schedule from its dates) and calls the AI only for pages that changed, within the daily AI limit (CRM > Exam Module > Official Site Watcher).
+Schedule::command('exm:watch --limit=25')->hourlyAt(20)->between('5:00', '23:00')->withoutOverlapping(120);
+
+// Work Management: repeating tasks (a copy appears on each repeat date)
+Artisan::command('work:recurring', function () {
+    $made = \App\Services\WorkManagement\RecurringTaskService::runDue();
+    $this->info("Repeating tasks: {$made} new task(s) created.");
+})->purpose('Create the due copies of repeating Work Management tasks');
+Schedule::command('work:recurring')->everyFifteenMinutes()->withoutOverlapping();

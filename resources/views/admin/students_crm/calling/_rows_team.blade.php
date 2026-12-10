@@ -45,6 +45,10 @@
                                             {{ \Carbon\Carbon::parse($assignment->updated_at)->format('d M Y, h:i A') }}
                                         </td>
                                         <td class="text-end pe-4">
+                                            {{-- 3 Dec 2026 (owner): see the lead's latest status and full calling history (popup: admin.calling._lead_history_modal) --}}
+                                            <button type="button" class="btn btn-call-action ez-view-status me-1" data-id="{{ $customer->id }}" data-name="{{ $customer->name }}" title="Latest status and the full calling history">
+                                                <i class="fas fa-eye me-1"></i> View details
+                                            </button>
                                             <button type="button" class="btn btn-reassign-action open-reassign-modal" data-id="{{ $customer->id }}" data-name="{{ $customer->name }}">
                                                 <i class="fas fa-user-edit me-1"></i> Reassign Lead
                                             </button>

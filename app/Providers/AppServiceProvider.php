@@ -27,6 +27,19 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::useBootstrapFive();
 
+        // 25 Nov 2026: IndexNow - website pages changed in the CRM are announced to Bing / Yandex (switch: SEO > Robots & Sitemap)
+        \App\Services\Seo\IndexNow::watch();
+
+        // Brevo SMTP key keep-alive, in case the server cron does not run the scheduler: the first CRM page of the day
+        // runs the check after its response has gone (the command itself sends only once every 60 days).
+        if (!$this->app->runningInConsole() && !$this->app->runningUnitTests()) {
+            $this->app->terminating(function () {
+                if (\Illuminate\Support\Facades\Cache::add('mail-keepalive-checked', 1, now()->addDay())) {
+                    rescue(fn () => \Illuminate\Support\Facades\Artisan::call('mail:keepalive'), null, true);
+                }
+            });
+        }
+
         // Ranking / accreditation records store 'organisation' | 'campus' | 'department' | 'course', not class names.
         \App\Support\Quality\Levels::register();
 

@@ -20,6 +20,8 @@ class SeoDefaultController extends Controller
         $setting = SeoDefault::first() ?? new SeoDefault();
         
         $data = $request->except(['_token', 'default_og_image', 'default_twitter_image']);
+        // 26 Nov 2026: whole numbers, 0 = off (fields shown once the columns exist: db_changes_2026_11_26_seo_lengths.sql)
+        foreach (['title_max_length', 'description_max_length'] as $k) if (array_key_exists($k, $data)) $data[$k] = max(0, min(400, (int) $data[$k]));
 
         // Handle Image Uploads
         $uploadPath = public_path('uploads/seo/');

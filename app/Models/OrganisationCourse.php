@@ -46,6 +46,7 @@ class OrganisationCourse extends Model
         'school_type',
         'course_languages',
         'total_fees',
+        'fee_after_scholarship',
 
         // School Specific
         'education_board',
@@ -125,6 +126,7 @@ class OrganisationCourse extends Model
         'access_validity_months',
         'demo_class_available',
         'demo_video_url',
+        'program_url',
         'total_tests',
         'sectional_tests_count',
         'all_india_rank_available',
@@ -169,10 +171,7 @@ class OrganisationCourse extends Model
         return $this->belongsTo(Course::class);
     }
 
-    public function entranceExam()
-    {
-        return $this->belongsTo(Exam::class, 'entrance_exam_id');
-    }
+    // entranceExam() (old Exams List, entrance_exam_id) removed 10 Nov 2026: exams are in entrance_exam_ids as "exm:{id}"
 
     public function language()
     {

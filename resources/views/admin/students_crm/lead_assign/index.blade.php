@@ -115,7 +115,18 @@
                     <form action="{{ route('admin.students-crm.lead-assign.store') }}" method="POST" id="leadAssignForm">
                         @csrf
                         <div class="row g-3">
-                            <div class="col-md-6">
+                            @if(($leadPools ?? collect())->count())
+                            {{-- 28 Nov 2026 (Lead Hub): where the students came from; staff only see pools given to them in Lead Hub > Lead access --}}
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-muted">Lead Source</label>
+                                <select name="lead_pool_id" id="filter_lead_pool_id" class="form-select rounded-3">
+                                    @foreach($leadPools as $pool)
+                                        <option value="{{ $pool->id }}" @selected($pool->id == $existingPoolId)>{{ $pool->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            @endif
+                            <div class="{{ ($leadPools ?? collect())->count() ? 'col-md-4' : 'col-md-6' }}">
                                 <label class="form-label small fw-bold text-muted">Category Pool</label>
                                 <select name="category_id" id="filter_category_id" class="form-select rounded-3">
                                     <option value="">All Categories</option>
@@ -137,7 +148,7 @@
                                 </select>
                             </div>
                             
-                            <div class="col-md-6">
+                            <div class="{{ ($leadPools ?? collect())->count() ? 'col-md-4' : 'col-md-6' }}">
                                 <label class="form-label small fw-bold text-muted">Lead Pool / Call Status Filter</label>
                                 <select name="call_status_id" id="filter_call_status_id" class="form-select rounded-3">
                                     <option value="">🌟 Fresh Leads Only (Never Assigned &amp; Never Contacted)</option>
@@ -436,7 +447,8 @@ $(document).ready(function() {
             type: "GET",
             data: {
                 category_id: catId,
-                call_status_id: statusId
+                call_status_id: statusId,
+                lead_pool_id: $('#filter_lead_pool_id').val() || ''
             },
             success: function(res) {
                 $('#live_total_count').text(res.total.toLocaleString());
@@ -462,7 +474,7 @@ $(document).ready(function() {
 
     // Trigger on page load and dropdown change
     fetchLiveCounts();
-    $('#filter_category_id, #filter_call_status_id').on('change', fetchLiveCounts);
+    $('#filter_category_id, #filter_call_status_id, #filter_lead_pool_id').on('change', fetchLiveCounts);
 
     // Filter staff in Workload Monitor
     $('#searchStaffWorkload').on('keyup input', function() {

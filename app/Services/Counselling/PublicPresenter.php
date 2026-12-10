@@ -64,6 +64,7 @@ class PublicPresenter
     {
         $cycle = $this->cycleFor($c);
         $bar = $cycle ? $cycle->statusBar() : null;
+        $fig = $this->figuresCycle($c, $cycle);
 
         return [
             'id' => $c->id, 'name' => $c->name, 'short_name' => $c->short_name, 'slug' => $c->slug,
@@ -76,8 +77,11 @@ class PublicPresenter
             'current_round' => $bar ? $bar['round']?->name : null,
             'now' => $this->now($cycle, $bar),
             'quotas' => $cycle ? $this->cycleQuotas($cycle) : [],
-            'colleges_count' => $cycle ? $this->collegeCount($cycle) : 0,
-            'seats' => $cycle ? $this->seatTotal($cycle) : null,
+            'colleges_count' => $fig ? $this->collegeCount($fig) : 0,
+            'seats' => $fig ? $this->seatTotal($fig) : null,
+            'figures_year' => $fig?->year,
+            // the latest year whose rounds have published cutoffs (null: none yet) — the list's "2026 cutoffs" link
+            'cutoff_year' => $this->cutoffYears($c)[0] ?? null,
             'rounds' => $cycle ? $this->roundSpans($cycle) : [],
             'course_categories' => $this->names('exam_categories', $c->course_categories),
             'url' => $this->frontend('counselling/' . $c->slug),
@@ -124,7 +128,11 @@ class PublicPresenter
             ],
             'exams' => $this->mappedExams($c)->all(),
             'available_years' => $years,
+            // years whose rounds have published cutoffs (a new cycle opens before its first round)
+            'cutoff_years' => $this->cutoffYears($c),
             'cycle' => null,
+            // 27 Nov 2026: official notices and cut-off files found by the Official Site Watcher
+            'official_updates' => \App\Services\ExamModule\Watcher\Watcher::officialUpdates('counselling', (int) $c->id),
         ];
 
         if (!$cycle) {
@@ -243,19 +251,45 @@ class PublicPresenter
     }
 
     /** Distinct colleges taking part in this cycle. */
+    /**
+     * The cycle whose seats and colleges a list shows: the current cycle when it has seat figures, else the latest public
+     * cycle that has them (a new cycle opens before its seat matrix is out); without seats anywhere, the same for colleges.
+     */
+    private function figuresCycle(Counselling $c, ?CounsellingCycle $cycle): ?CounsellingCycle
+    {
+        $all = CounsellingCycle::where('counselling_id', $c->id)->where('is_public', true)->orderByDesc('year')->orderByDesc('id')->get();
+        if ($cycle) $all = collect([$cycle])->merge($all->reject(fn ($y) => $y->id === $cycle->id));
+        return $all->first(fn ($y) => $this->seatTotal($y) !== null) ?? $all->first(fn ($y) => $this->collegeCount($y) > 0) ?? $cycle;
+    }
+
+    /** Years (newest first) whose rounds have published cutoffs; a new cycle opens before its first round. */
+    private function cutoffYears(Counselling $c): array
+    {
+        return $this->memo['cutoff_years'][$c->id] ??= CounsellingCycle::where('counselling_id', $c->id)->where('is_public', true)
+            ->whereExists(fn ($e) => $e->selectRaw('1')->from('cns_rounds')->join('cns_cutoffs', 'cns_cutoffs.round_id', '=', 'cns_rounds.id')
+                ->whereColumn('cns_rounds.cycle_id', 'cns_cycles.id')->whereNull('cns_rounds.deleted_at'))
+            ->orderByDesc('year')->pluck('year')->unique()->values()->all();
+    }
+
     private function collegeCount(CounsellingCycle $cycle): int
     {
         return $this->memo['colleges'][$cycle->id] ??= (int) Participant::where('cycle_id', $cycle->id)->distinct()->count('organisation_id');
     }
 
-    /** Seats in the latest round that has a live seat matrix (null when no seat matrix is published). */
+    /**
+     * Seats in the latest round that has a live seat matrix; without a seat matrix, the participating programmes' total seats
+     * (bodies that publish seats per programme but no category split); null when neither is published.
+     */
     private function seatTotal(CounsellingCycle $cycle): ?int
     {
-        return $this->memo['seats'][$cycle->id] ??= (function () use ($cycle) {
+        if (array_key_exists($cycle->id, $this->memo['seats'] ?? [])) return $this->memo['seats'][$cycle->id];
+        return $this->memo['seats'][$cycle->id] = (function () use ($cycle) {
             $live = SeatMatrixVersion::whereIn('round_id', $cycle->rounds()->pluck('id'))->where('is_live', true)
                 ->join('cns_rounds', 'cns_rounds.id', '=', 'cns_seat_matrix_versions.round_id')->orderByDesc('cns_rounds.sort_order')
                 ->first(['cns_seat_matrix_versions.id']);
-            return $live ? (int) SeatMatrixRow::where('version_id', $live->id)->sum('seats') : null;
+            if ($live) return (int) SeatMatrixRow::where('version_id', $live->id)->sum('seats');
+            $own = Participant::where('cycle_id', $cycle->id)->whereNotNull('total_seats')->sum('total_seats');
+            return $own > 0 ? (int) $own : null;
         })();
     }
 
@@ -474,11 +508,11 @@ class PublicPresenter
         if (!empty($f['institute_type'])) $q->where('cns_participants.institute_type', $f['institute_type']);
 
         $page = $q->orderBy('organisations.name')->orderBy('courses.name')->paginate($perPage)->withQueryString();
-        $campus = $this->campusMap($page->getCollection()->pluck('organisation_id')->all());
+        $places = $this->places($page->getCollection());
 
         return [
             'data' => $page->getCollection()->map(fn ($p) => [
-                'college' => ['id' => $p->organisation_id, 'name' => $p->org_name, 'slug' => $p->org_slug, 'logo_url' => $p->org_logo, 'city' => $campus[$p->organisation_id]['city'] ?? null, 'state' => $campus[$p->organisation_id]['state'] ?? null],
+                'college' => ['id' => $p->organisation_id, 'name' => $p->org_name, 'slug' => $p->org_slug, 'logo_url' => $p->org_logo] + $this->place($p, $places),
                 'course' => ['id' => $p->course_id, 'name' => $p->course_name, 'slug' => $p->course_slug],
                 'quota' => $p->quota_name, 'institute_type' => CnsBlocks::INSTITUTE_TYPES[$p->institute_type] ?? null, 'authority_code' => $p->institute_code,
                 'annual_tuition_fee' => $p->annual_tuition_fee !== null ? (float) $p->annual_tuition_fee : null, 'other_fees' => $p->other_fees !== null ? (float) $p->other_fees : null,
@@ -591,6 +625,7 @@ class PublicPresenter
             ->groupBy('r.organisation_id', 'r.course_id', 'r.quota_id', 'organisations.name', 'organisations.slug', 'courses.name', 'courses.slug', 'cns_quotas.name')
             ->select('r.organisation_id', 'r.course_id', 'r.quota_id', 'organisations.name as org_name', 'organisations.slug as org_slug',
                 'courses.name as course_name', 'courses.slug as course_slug', 'cns_quotas.name as quota_name', DB::raw('SUM(r.seats) as total'));
+        if ($this->hasCampus()) $q->groupBy('r.campus_id')->addSelect('r.campus_id');
         foreach ($categories as $cat) {
             $q->addSelect(DB::raw('SUM(CASE WHEN r.category_id = ' . (int) $cat->id . ' THEN r.seats ELSE 0 END) as c_' . (int) $cat->id));
         }
@@ -612,17 +647,16 @@ class PublicPresenter
         };
         $page = $q->orderBy('organisations.name')->orderBy('cns_quotas.name')->paginate($perPage)->withQueryString();
         $rows = $page->getCollection();
-        $campus = $this->campusMap($rows->pluck('organisation_id')->all());
+        $places = $this->places($rows);
         $types = DB::table('cns_participants')->where('cycle_id', $cycle->id)->whereIn('organisation_id', $rows->pluck('organisation_id')->unique()->all())
             ->get(['organisation_id', 'course_id', 'quota_id', 'institute_type'])->mapWithKeys(fn ($p) => ["$p->organisation_id|$p->course_id|$p->quota_id" => $p->institute_type]);
 
         $orgIds = DB::table('cns_seat_matrix_rows')->where('version_id', $live->id)->distinct()->pluck('organisation_id')->all();
         return [
-            'data' => $rows->map(function ($r) use ($categories, $campus, $types, $changedKeys) {
+            'data' => $rows->map(function ($r) use ($categories, $places, $types, $changedKeys) {
                 $key = "$r->organisation_id|$r->course_id|$r->quota_id";
                 return [
-                    'college' => ['id' => $r->organisation_id, 'name' => $r->org_name, 'slug' => $r->org_slug,
-                        'city' => $campus[$r->organisation_id]['city'] ?? null, 'state' => $campus[$r->organisation_id]['state'] ?? null],
+                    'college' => ['id' => $r->organisation_id, 'name' => $r->org_name, 'slug' => $r->org_slug] + $this->place($r, $places),
                     'course' => ['id' => $r->course_id, 'name' => $r->course_name, 'slug' => $r->course_slug],
                     'quota' => $r->quota_name, 'institute_type' => CnsBlocks::INSTITUTE_TYPES[$types[$key] ?? ''] ?? null,
                     'seats' => $categories->mapWithKeys(fn ($cat) => [$cat->id => (int) $r->{'c_' . $cat->id}])->all(),
@@ -717,7 +751,8 @@ class PublicPresenter
             ->join('exm_exams', 'exm_exams.id', '=', 'cns_cutoffs.exam_id')
             ->join('cns_rounds', 'cns_rounds.id', '=', 'cns_cutoffs.round_id')
             ->leftJoin('cns_participants', fn ($j) => $j->on('cns_participants.organisation_id', '=', 'cns_cutoffs.organisation_id')
-                ->on('cns_participants.course_id', '=', 'cns_cutoffs.course_id')->on('cns_participants.quota_id', '=', 'cns_cutoffs.quota_id')->where('cns_participants.cycle_id', $cycle->id))
+                ->on('cns_participants.course_id', '=', 'cns_cutoffs.course_id')->on('cns_participants.quota_id', '=', 'cns_cutoffs.quota_id')->where('cns_participants.cycle_id', $cycle->id)
+                ->when($this->hasCampus(), fn ($j) => $j->whereRaw('cns_participants.campus_id <=> cns_cutoffs.campus_id')))
             ->select('cns_cutoffs.*', 'cns_rounds.sort_order as round_sort', 'organisations.name as org_name', 'organisations.slug as org_slug', 'courses.name as course_name', 'courses.slug as course_slug',
                 'cns_quotas.name as quota_name', 'cns_categories.name as category_name', 'exm_exams.name as exam_name', 'cns_rounds.name as round_name', 'cns_participants.institute_type',
                 'cns_participants.annual_tuition_fee');
@@ -729,9 +764,17 @@ class PublicPresenter
         if (!empty($f['course'])) $q->where('cns_cutoffs.course_id', (int) $f['course']);
         if (!empty($f['rank_type'])) $q->where('cns_cutoffs.rank_type', $f['rank_type']);
         if (!empty($f['institute_type'])) $q->where('cns_participants.institute_type', $f['institute_type']);
-        if (($f['gender'] ?? '') === 'neutral') $q->whereNull('cns_cutoffs.gender');
-        elseif (in_array($f['gender'] ?? '', ['male', 'female'])) $q->where('cns_cutoffs.gender', $f['gender']);
-        if (isset($f['pwd']) && $f['pwd'] !== '') $q->where('cns_cutoffs.pwd', filter_var($f['pwd'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0);
+        // the seat group: gender-neutral, non-PwD unless asked for (female-only and PwD seats have their own, much smaller
+        // rank lists; mixed into one list sorted by closing rank they read as the course's cutoff). gender / pwd = "any": all.
+        $gender = (string) ($f['gender'] ?? 'neutral');
+        if ($gender === 'neutral' || $gender === '') $q->whereNull('cns_cutoffs.gender');
+        elseif (in_array($gender, ['male', 'female'], true)) $q->where('cns_cutoffs.gender', $gender);
+        $pwd = (string) ($f['pwd'] ?? '0');
+        if ($pwd !== 'any') $q->where('cns_cutoffs.pwd', filter_var($pwd === '' ? '0' : $pwd, FILTER_VALIDATE_BOOLEAN) ? 1 : 0);
+        // course type: architecture / planning (a separate rank list, e.g. JEE Main Paper 2) or the rest (engineering)
+        $arch = "courses.name REGEXP '^(Bachelor|Master) of (Architecture|Planning)|^[BM][.]? ?(Arch|Plan)'";   // B.Arch, B.Plan (not B.Tech Naval Architecture)
+        if (($f['course_kind'] ?? '') === 'arch') $q->whereRaw($arch);
+        elseif (($f['course_kind'] ?? '') === 'tech') $q->whereRaw("NOT ($arch)");
         $this->applyCollegeFilters($q, $f, 'cns_cutoffs');
 
         // "Your rank": rank-type rows (AIR, category rank, state merit rank) whose closing rank is at or above it.
@@ -751,13 +794,14 @@ class PublicPresenter
             default => $q->orderBy('cns_cutoffs.closing_value'),
         };
         $page = $q->orderBy('cns_cutoffs.id')->paginate($perPage)->withQueryString();
-        $campus = $this->campusMap($page->getCollection()->pluck('organisation_id')->all());
+        $places = $this->places($page->getCollection());
         $previous = !empty($f['compare']) ? $this->previousClosing($c, $cycle, $page->getCollection()) : [];
 
         $ranks = DB::table('cns_cutoffs')->whereIn('round_id', $roundIds);
         return [
             'data' => $page->getCollection()->map(fn ($r) => [
-                'college' => ['id' => $r->organisation_id, 'name' => $r->org_name, 'slug' => $r->org_slug, 'city' => $campus[$r->organisation_id]['city'] ?? null, 'state' => $campus[$r->organisation_id]['state'] ?? null],
+                'college' => ['id' => $r->organisation_id, 'name' => $r->org_name, 'slug' => $r->org_slug] + $this->place($r, $places),
+                'campus_id' => $r->campus_id ?? null,
                 'course' => ['id' => $r->course_id, 'name' => $r->course_name, 'slug' => $r->course_slug],
                 'round' => ['id' => $r->round_id, 'name' => $r->round_name], 'exam' => $r->exam_name, 'quota' => $r->quota_name, 'quota_id' => $r->quota_id, 'category' => $r->category_name, 'category_id' => $r->category_id,
                 'gender' => $r->gender ?: 'neutral', 'pwd' => (bool) $r->pwd, 'institute_type' => CnsBlocks::INSTITUTE_TYPES[$r->institute_type] ?? null,
@@ -765,7 +809,7 @@ class PublicPresenter
                 'higher_is_worse' => in_array($r->rank_type, Cutoff::HIGHER_IS_WORSE, true),
                 'opening_value' => $r->opening_value !== null ? (float) $r->opening_value : null, 'closing_value' => $r->closing_value !== null ? (float) $r->closing_value : null,
                 'annual_tuition_fee' => $r->annual_tuition_fee !== null ? (float) $r->annual_tuition_fee : null,
-            ] + (!empty($f['compare']) ? ['previous_closing' => $previous[$this->cutoffKey($r, $r->round_sort)] ?? null] : []))->all(),
+            ] + (!empty($f['compare']) ? ['previous_closing' => $previous[$this->cutoffKey($r, $r->round_sort)] ?? $previous[$this->cutoffKey($r, 'last')] ?? null] : []))->all(),
             'meta' => $this->meta($page) + ['cycle' => ['year' => $cycle->year, 'session_label' => $cycle->session_label]]
                 + (!empty($f['compare']) ? ['previous_year' => $this->previousCycle($c, $cycle)?->year] : []),
             'filters' => [
@@ -791,7 +835,7 @@ class PublicPresenter
     /** Same seat (college, course, quota, category, gender, PwD, rank type) and same round position. */
     private function cutoffKey($r, $roundOrder): string
     {
-        return implode('|', [$r->organisation_id, $r->course_id, $r->quota_id, $r->category_id, $r->gender ?: '-', (int) $r->pwd, $r->rank_type, $roundOrder]);
+        return implode('|', [$r->organisation_id, $r->campus_id ?? '-', $r->course_id, $r->quota_id, $r->category_id, $r->gender ?: '-', (int) $r->pwd, $r->rank_type, $roundOrder]);
     }
 
     /** Last year's closing value for each of these cutoff rows, matched by seat and by the round's position. */
@@ -800,10 +844,16 @@ class PublicPresenter
         $prev = $this->previousCycle($c, $cycle);
         if (!$prev || $rows->isEmpty()) return [];
         $rounds = $prev->rounds()->get(['id', 'sort_order'])->pluck('sort_order', 'id');
+        // last year's final round with cutoffs: the comparison when last year had no round at the same position
+        $lastRound = DB::table('cns_cutoffs')->whereIn('round_id', $rounds->keys())->distinct()->pluck('round_id')->sortBy(fn ($id) => $rounds[$id] ?? 0)->last();
         $out = [];
         DB::table('cns_cutoffs')->whereIn('round_id', $rounds->keys())->whereIn('organisation_id', $rows->pluck('organisation_id')->unique())
             ->whereIn('course_id', $rows->pluck('course_id')->unique())->get()
-            ->each(function ($p) use (&$out, $rounds) { $out[$this->cutoffKey($p, $rounds[$p->round_id] ?? null)] = $p->closing_value !== null ? (float) $p->closing_value : null; });
+            ->each(function ($p) use (&$out, $rounds, $lastRound) {
+                $v = $p->closing_value !== null ? (float) $p->closing_value : null;
+                $out[$this->cutoffKey($p, $rounds[$p->round_id] ?? null)] = $v;
+                if ((int) $p->round_id === (int) $lastRound) $out[$this->cutoffKey($p, 'last')] = $v;
+            });
         return $out;
     }
 
@@ -818,7 +868,8 @@ class PublicPresenter
             ->when(!empty($f['quota']), fn ($q) => $q->where('cns_cutoffs.quota_id', (int) $f['quota']))
             ->when(!empty($f['rank_type']), fn ($q) => $q->where('cns_cutoffs.rank_type', $f['rank_type']))
             ->when(($f['gender'] ?? 'neutral') === 'neutral', fn ($q) => $q->whereNull('cns_cutoffs.gender'), fn ($q) => $q->where('cns_cutoffs.gender', $f['gender']))
-            ->where('cns_cutoffs.pwd', !empty($f['pwd']) && $f['pwd'] !== '0' ? 1 : 0);
+            ->where('cns_cutoffs.pwd', !empty($f['pwd']) && $f['pwd'] !== '0' ? 1 : 0)
+            ->when($this->hasCampus(), fn ($q) => !empty($f['campus']) ? $q->where('cns_cutoffs.campus_id', (string) $f['campus']) : $q->whereNull('cns_cutoffs.campus_id'));
         $line = function (CounsellingCycle $cy) use ($seat, $f) {
             $rounds = $cy->rounds()->get(['id', 'name', 'sort_order']);
             $vals = $seat(DB::table('cns_cutoffs')->whereIn('cns_cutoffs.round_id', $rounds->pluck('id')))
@@ -847,6 +898,28 @@ class PublicPresenter
         if (!empty($f['state'])) {
             $q->whereExists(fn ($e) => $e->select(DB::raw(1))->from('campuses')->whereColumn('campuses.organisation_id', "$table.organisation_id")->where('campuses.state', $f['state']));
         }
+    }
+
+    /** Cutoffs, seats and participants can name the campus (NIFT, FDDI: one institute, many campuses); null = the institute. */
+    private function hasCampus(): bool
+    {
+        return $this->memo['has_campus'] ??= \Illuminate\Support\Facades\Schema::hasColumn('cns_cutoffs', 'campus_id');
+    }
+
+    /** City / state lookups for these rows: the row's own campus when it names one, else the institute's first campus. */
+    private function places(Collection $rows): array
+    {
+        $ids = $this->hasCampus() ? $rows->map(fn ($r) => $r->campus_id ?? null)->filter()->unique()->values()->all() : [];
+        return [$this->campusMap($rows->pluck('organisation_id')->all()),
+            $ids ? DB::table('campuses')->whereIn('id', $ids)->get(['id', 'city', 'state'])->keyBy('id') : collect()];
+    }
+
+    private function place($r, array $places): array
+    {
+        [$byOrg, $byId] = $places;
+        $own = !empty($r->campus_id) ? $byId->get($r->campus_id) : null;
+        return $own ? ['city' => $own->city, 'state' => $own->state]
+            : ['city' => $byOrg[$r->organisation_id]['city'] ?? null, 'state' => $byOrg[$r->organisation_id]['state'] ?? null];
     }
 
     private function campusMap(array $orgIds): array

@@ -37,7 +37,7 @@ class CallingApp
     ];
 
     public const REQUEST_TTL = 90; // seconds a "ring on my phone" click waits for the app
-    public const LATEST_APP = '1.5'; // phones on an older app see an "Update the Calling app" notice (1.3 status form after every call; 1.4 bottom menu on Android 15; 3 Dec 2026: 1.5 attach files)
+    public const LATEST_APP = '1.7'; // 7 Dec 2026: 1.6 incoming calls ring + show, hang up, call waiting (secure mode); 1.7 Dialer tab back to the call. Before: // phones on an older app see an "Update the Calling app" notice (1.3 status form after every call; 1.4 bottom menu on Android 15; 3 Dec 2026: 1.5 attach files)
 
     /** staff login switched on (the admin table stores "active" here; older rows may use 1) */
     public static function isActiveStaff($admin): bool
@@ -144,11 +144,14 @@ class CallingApp
     /** May this staff member ring this student? [ok, message] */
     public static function canRing(Admin $admin, int $customerId): array
     {
-        if (!LeadAccess::canSee($admin, $customerId)) {
+        // 7 Dec 2026 (owner): anyone in the loop of an OPEN escalation about this student may call them - also when the student's
+        // lead pool is not ticked for them (Manpreet was refused on an escalation Sonika raised to her). Otherwise as before.
+        $inLoop = \App\Support\Calling\Escalations::allowsCall($admin, $customerId);
+        if (!$inLoop && !LeadAccess::canSee($admin, $customerId)) {
             return [false, 'This student is in a lead pool you have no access to.'];
         }
         $assigned = LeadAssignment::where('customer_id', $customerId)->where('staff_id', $admin->id)->exists();
-        if (!$assigned && !LeadAccess::isTop($admin)) {
+        if (!$assigned && !LeadAccess::isTop($admin) && !$inLoop) {
             return [false, 'This student is not assigned to you.'];
         }
         $limit = self::appConfig()['lead_daily_attempts'];
@@ -164,18 +167,45 @@ class CallingApp
      */
     public static function claimLead(Admin $admin, int $customerId): ?string
     {
-        if ($admin->unlocked_lead_id && (int) $admin->unlocked_lead_id !== $customerId) {
-            $prev = LeadAssignment::where('customer_id', $admin->unlocked_lead_id)->where('staff_id', $admin->id)->orderByDesc('id')->first();
-            $updated = $prev && \App\Models\CallingHistory::where('user_id', $admin->unlocked_lead_id)->where('created_at', '>=', $prev->updated_at)->exists();
-            if ($prev && !$updated) {
-                return 'Save the call status of the previous student first, then ring the next one.';
-            }
+        if ((int) $admin->unlocked_lead_id !== $customerId && ($p = self::pendingPrevious($admin))) {
+            return 'Save the call status of the previous student first: ' . $p['label'] . '. Open it from Home ("Save status first") or search it in Leads, then ring the next one.';
         }
         if ((int) $admin->unlocked_lead_id !== $customerId) {
             $admin->unlocked_lead_id = $customerId;
             $admin->save();
         }
         return null;
+    }
+
+    /**
+     * Was a call status saved for the student this caller last rang? 7 Dec 2026 (owner: Sonika blocked by "save the call status
+     * of the previous student first"): counted from when the caller RANG that student (their latest call request), because the
+     * assignment time moves forward when a manager re-assigns / moves the lead (Lead Hub), which made a status saved before that
+     * look missing. Without a ring record (number unlocked on the laptop) the assignment time is used, as before.
+     * A student no longer assigned to this caller does not block them.
+     */
+    /**
+     * 7 Dec 2026 (owner: "tell me the student name which we don't have updated"): the student whose status this caller still has
+     * to save before ringing another, or null. label = name (or "Student #id" when the name is blank) + the mobile's last 3 digits.
+     */
+    public static function pendingPrevious(Admin $admin): ?array
+    {
+        $id = (int) $admin->unlocked_lead_id;
+        if (!$id || self::previousSaved($admin, $id)) return null;
+        $u = DB::table('users')->where('id', $id)->first(['name', 'mobile', 'phone']);
+        $name = trim((string) ($u->name ?? ''));
+        $digits = preg_replace('/\D/', '', (string) (($u->mobile ?? '') ?: ($u->phone ?? '')));
+        $label = ($name !== '' ? $name : 'Student #' . $id) . (strlen($digits) >= 3 ? ' (mobile ending ' . substr($digits, -3) . ')' : '');
+        return ['id' => $id, 'name' => $name !== '' ? $name : 'Student #' . $id, 'label' => $label];
+    }
+
+    public static function previousSaved(Admin $admin, int $prevCustomerId): bool
+    {
+        $prev = LeadAssignment::where('customer_id', $prevCustomerId)->where('staff_id', $admin->id)->orderByDesc('id')->first();
+        if (!$prev) return true;
+        $rang = CallRequest::where('admin_id', $admin->id)->where('customer_id', $prevCustomerId)->orderByDesc('id')->value('created_at');
+        $since = $rang ? \Carbon\Carbon::parse($rang)->subSeconds(5) : $prev->updated_at;
+        return \App\Models\CallingHistory::where('user_id', $prevCustomerId)->where('created_at', '>=', $since)->exists();
     }
 
     /** the student's 10-digit number, or null */

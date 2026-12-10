@@ -105,6 +105,41 @@
                         <label class="form-label">Regional Office Address</label>
                         <textarea name="address_regional_office" class="form-control" rows="3">{{ old('address_regional_office', $contactUs->address_regional_office ?? '') }}</textarea>
                     </div>
+                    {{-- used by the Contact Us page (10 Nov 2026) --}}
+                    <div class="col-md-4">
+                        <label class="form-label">WhatsApp Number</label>
+                        <input type="text" name="whatsapp_number" class="form-control" placeholder="e.g. +91 97300 00000" value="{{ old('whatsapp_number', $contactUs->whatsapp_number ?? '') }}">
+                        <div class="form-text">Blank = the Main Phone is used for WhatsApp.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Head Office City</label>
+                        <input type="text" name="head_office_city" class="form-control" value="{{ old('head_office_city', $contactUs->head_office_city ?? '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Head Office Tag</label>
+                        <input type="text" name="head_office_note" class="form-control" placeholder="e.g. Since August 2026" value="{{ old('head_office_note', $contactUs->head_office_note ?? '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Regional Office City</label>
+                        <input type="text" name="regional_office_city" class="form-control" value="{{ old('regional_office_city', $contactUs->regional_office_city ?? '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Regional Office Tag</label>
+                        <input type="text" name="regional_office_note" class="form-control" placeholder="e.g. Where we started" value="{{ old('regional_office_note', $contactUs->regional_office_note ?? '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Regional Office Map Link</label>
+                        <input type="text" name="regional_office_map_url" class="form-control" placeholder="Google Maps link" value="{{ old('regional_office_map_url', $contactUs->regional_office_map_url ?? '') }}">
+                        <div class="form-text">The regional office shows on the website only when its address is filled.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Grievance Officer Name</label>
+                        <input type="text" name="grievance_officer_name" class="form-control" value="{{ old('grievance_officer_name', $contactUs->grievance_officer_name ?? '') }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Grievance Officer Email</label>
+                        <input type="email" name="grievance_officer_email" class="form-control" value="{{ old('grievance_officer_email', $contactUs->grievance_officer_email ?? '') }}">
+                    </div>
                 </div>
                 <hr>
 
@@ -164,7 +199,7 @@
                 <h6 class="fw-bold text-primary mb-3"><i class="fas fa-map-marked-alt me-2"></i>Map & Form Setup</h6>
                 <div class="row g-3 mb-4">
                     <div class="col-md-6">
-                        <label class="form-label">Google Maps Embed URL</label>
+                        <label class="form-label">Head Office Google Maps Link</label>
                         <textarea name="map_embed_url" class="form-control" rows="3">{{ old('map_embed_url', $contactUs->map_embed_url ?? '') }}</textarea>
                     </div>
                     <div class="col-md-6">
